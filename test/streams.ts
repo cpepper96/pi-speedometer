@@ -3,7 +3,6 @@
  * Token n finishes generating at `prefillMs + n / tps`.
  */
 import { measure, type ResponseTrace } from "../src/measure.ts";
-import { redact } from "../src/recorder.ts";
 import { type RawFacts, readRaw, type TimedSignal } from "../src/signals.ts";
 
 export interface StreamOptions {
@@ -11,36 +10,24 @@ export interface StreamOptions {
 	prefillMs?: number;
 	visible?: number;
 	reasoning?: number;
-	/** Tokens per chunk. */
 	chunk?: number;
-	/** Adds up to this much random delay to each arrival. */
-	jitterMs?: number;
-	/** Feed events through the recorder first, as a replayed recording would be. */
-	recorded?: boolean;
 }
 
-type Event = [t: number, data: unknown];
+export type Event = [t: number, data: unknown];
 const WORD = "word"; // 4 characters, 1 token
 
 const settings = (o: StreamOptions) => ({
-	tps: 100, prefillMs: 500, visible: 200, reasoning: 0, chunk: 1, jitterMs: 0, ...o,
+	tps: 100, prefillMs: 500, visible: 200, reasoning: 0, chunk: 1, ...o,
 });
 
-/** Same sequence every run, so a failure is reproducible. */
-function random() {
-	let seed = 42;
-	return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-}
-
 export function play(api: string, o: StreamOptions, events: Event[], extra: Partial<ResponseTrace> = {}) {
-	const { visible, reasoning, jitterMs, recorded } = settings(o);
-	const rnd = random();
+	const { visible, reasoning } = settings(o);
 	const signals: TimedSignal[] = [];
 	const facts: Partial<RawFacts> = {};
 	let clock = 0;
 	for (const [at, data] of events) {
-		clock = Math.max(clock, at + rnd() * jitterMs);
-		const { signals: found, ...rest } = readRaw(api, recorded ? redact(data) : data)!;
+		clock = Math.max(clock, at);
+		const { signals: found, ...rest } = readRaw(api, data)!;
 		for (const [k, v] of Object.entries(rest)) if (v !== undefined) Object.assign(facts, { [k]: v });
 		signals.push(...found.map((s) => ({ ...s, t: clock })));
 	}
@@ -56,7 +43,6 @@ export function play(api: string, o: StreamOptions, events: Event[], extra: Part
 	return { trace, facts, speed: measure(trace) };
 }
 
-/** Chunks of `n` tokens starting after `offset` tokens have been generated. */
 function chunks(o: StreamOptions, offset: number, n: number, make: (text: string) => unknown): Event[] {
 	const { tps, prefillMs, chunk } = settings(o);
 	const events: Event[] = [];
@@ -73,9 +59,11 @@ const timeOf = (o: StreamOptions, tokens: number) =>
 
 export function completions(o: StreamOptions & { showReasoning?: boolean; final?: object; noCount?: boolean } = {}): Event[] {
 	const { visible, reasoning } = settings(o);
-	const say = (field: string) => (text: string) => ({ choices: [{ delta: { [field]: text } }] });
+	const say = (...fields: string[]) => (text: string) => ({
+		choices: [{ delta: Object.fromEntries(fields.map((field) => [field, text])) }],
+	});
 	return [
-		...(o.showReasoning ? chunks(o, 0, reasoning, say("reasoning_content")) : []),
+		...(o.showReasoning ? chunks(o, 0, reasoning, say("reasoning_content", "reasoning")) : []),
 		...chunks(o, reasoning, visible, say("content")),
 		[
 			timeOf(o, reasoning + visible),
@@ -92,7 +80,7 @@ export function completions(o: StreamOptions & { showReasoning?: boolean; final?
 	];
 }
 
-export function responses(o: StreamOptions & { rounds?: number; openLate?: boolean } = {}): Event[] {
+export function responses(o: StreamOptions & { rounds?: number; openLate?: boolean; showReasoning?: boolean } = {}): Event[] {
 	const { visible, reasoning } = settings(o);
 	const rounds = o.rounds ?? 1;
 	const events: Event[] = [];
@@ -100,6 +88,9 @@ export function responses(o: StreamOptions & { rounds?: number; openLate?: boole
 	for (let i = 0; i < rounds; i++) {
 		const opened = o.openLate ? done + reasoning / rounds : done;
 		events.push([timeOf(o, opened), { type: "response.output_item.added", item: { type: "reasoning" } }]);
+		if (o.showReasoning) {
+			events.push(...chunks(o, done, reasoning / rounds, (delta) => ({ type: "response.reasoning_text.delta", delta })));
+		}
 		done += reasoning / rounds;
 		events.push(
 			...chunks(o, done, visible / rounds, (delta) => ({ type: "response.output_text.delta", delta })),
