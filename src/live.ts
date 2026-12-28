@@ -1,32 +1,27 @@
-/** Live speed while a response streams. Always an estimate. */
 import type { Signal, TimedSignal } from "./signals.ts";
 import { type ResponseTrace, splitTokens } from "./measure.ts";
 import { estimateByClass, type TokenClass } from "./text.ts";
 
 const WINDOW_MS = 2000;
 const MIN_SPAN_MS = 300;
-/** Silence longer than this is a stall, not a gap between chunks. */
 const STALL_MS = 1500;
 const BLEND = 0.5;
 const DOMINANT_SHARE = 0.7;
 
-/** What earlier responses from one provider and model taught us. */
 export interface Calibration {
-	/** Multiplies the rough token estimate for each kind of text. */
 	factor: Record<TokenClass, number>;
-	/** Thinking text is a summary, so its length cannot give a live speed. */
+	learned: Record<TokenClass, boolean>;
 	thinkingIsSummary: boolean;
-	/** The model is known to summarize, so one long summary must not change that. */
 	readonly alwaysSummarizes: boolean;
 }
 
 export const newCalibration = (alwaysSummarizes: boolean): Calibration => ({
 	factor: { prose: 1, cjk: 1, tool: 1 },
+	learned: { prose: false, cjk: false, tool: false },
 	thinkingIsSummary: alwaysSummarizes,
 	alwaysSummarizes,
 });
 
-/** Corrects the estimates using the exact counts from a finished response. */
 export function learn(cal: Calibration, trace: ResponseTrace): void {
 	const { visible, thinkingShown, guessed } = splitTokens(trace);
 	const showedThinking = trace.signals.some((s) => s.kind === "content" && s.channel === "thinking");
@@ -44,11 +39,12 @@ export function learn(cal: Calibration, trace: ResponseTrace): void {
 	const classes = Object.keys(estimate) as TokenClass[];
 	const total = classes.reduce((a, c) => a + estimate[c], 0);
 	const main = classes.find((c) => estimate[c] >= total * DOMINANT_SHARE);
-	// A mixed response gives one total for several unknowns, so skip it.
 	if (!main || total < 20) return;
 	const others = classes.reduce((a, c) => (c === main ? a : a + estimate[c] * cal.factor[c]), 0);
 	const factor = (visible - others) / estimate[main];
-	if (factor > 0.2 && factor < 5) cal.factor[main] += (factor - cal.factor[main]) * BLEND;
+	if (factor <= 0.2 || factor >= 5) return;
+	cal.factor[main] += (factor - cal.factor[main]) * (cal.learned[main] ? BLEND : 1);
+	cal.learned[main] = true;
 }
 
 export type LiveState =

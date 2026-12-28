@@ -1,18 +1,3 @@
-/**
- * pi-speedometer — how fast is this provider really generating?
- *
- * Shows a live estimate while a response streams, then the most accurate final
- * speed the provider's data allows, including when reasoning is hidden.
- * A `~` always marks an estimate. See docs/metrics.md for the methods.
- *
- * Commands:
- *   /speed               recent turns and session averages
- *   /speed <n>           show the last n turns
- *   /speed clear         reset history
- *   /speed csv           export history to ~/.pi/pi-speedometer-<timestamp>.csv
- *   /speed record        start or stop recording stream timings (never text)
- *   /speed extras on|off change requests to get better data (on by default)
- */
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -43,12 +28,10 @@ const LIVE_REFRESH_MS = 250;
 const DATA_DIR = join(homedir(), ".pi");
 const SETTINGS_PATH = join(DATA_DIR, "pi-speedometer.json");
 
-/** Everything seen for the response in progress. */
 interface Capture {
 	turnStart: number;
 	requestAt: number;
 	requestSent: boolean;
-	/** The provider has started to answer. */
 	responding: boolean;
 	/** Pi's cache warmer sent a request of its own while this one streamed. */
 	warmed: boolean;
@@ -56,7 +39,6 @@ interface Capture {
 	extrasAdded: boolean;
 	signals: TimedSignal[];
 	facts: Omit<RawFacts, "signals">;
-	/** Raw events carried content, so Pi's normalized copies are ignored. */
 	rawContent: boolean;
 	live: LiveMeter;
 	recording: unknown[];
@@ -72,8 +54,7 @@ function loadExtrasSetting(): boolean {
 	}
 }
 
-// These only ever show summaries of their thinking. Other models start as "real
-// tokens" and are corrected after the first response that reports a reasoning count.
+// These only ever show summaries of their thinking.
 const alwaysSummarizes = (modelId: string) => /claude|gemini/i.test(modelId);
 
 /** Pi's cache warmer repeats a request with the output capped at one token. */
@@ -90,7 +71,6 @@ export default function (pi: ExtensionAPI) {
 	const calibrations = new Map<string, Calibration>();
 	let recent = DEFAULT_RECENT;
 	let extras = loadExtrasSetting();
-	/** Cleared for the session when a provider rejects a changed request. */
 	let extrasAccepted = true;
 	let recordingPath: string | undefined;
 
@@ -209,7 +189,6 @@ export default function (pi: ExtensionAPI) {
 			if (found.server && splitTokens(trace).hidden === 0) stat.speed = applyServerTiming(stat.speed, trace, found.server);
 			if (history.at(-1) === stat && !liveTimer) showTurn(ctx, stat, false);
 		} catch {
-			// Optional detail. The client's own measurement is already on screen.
 		}
 	};
 
@@ -236,7 +215,6 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("before_provider_request", (event, ctx) => {
 		if (!ctx.model) return;
-		// Cache warming gets the same settings, so it repeats the request it is warming.
 		const payload =
 			extras && extrasAccepted && supportsExtras(VERSION) ? addExtras(ctx.model, event.payload) : undefined;
 		if (!capture) return payload;
@@ -332,7 +310,6 @@ export default function (pi: ExtensionAPI) {
 			}
 		}
 		if (failed || !msg.usage?.output || !done.signals.length) {
-			// Partial counts would mislead, so go back to the last good result.
 			const last = history.at(-1);
 			if (last) showTurn(ctx, last, false);
 			else if (ctx.hasUI) ctx.ui.setStatus(STATUS_KEY, undefined);
@@ -386,7 +363,6 @@ export default function (pi: ExtensionAPI) {
 		const { stat, turnStart } = pendingTurn;
 		pendingTurn = undefined;
 		stat.totalMs = now() - turnStart;
-		// Keep the highlight going if it is still on screen.
 		showTurn(ctx, stat, flashTimer !== undefined);
 	});
 

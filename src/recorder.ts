@@ -1,10 +1,5 @@
-/**
- * Strips stream events down to structure, numbers and text lengths, so a
- * recording can be shared and replayed without exposing the conversation.
- */
 import { measureText } from "./text.ts";
 
-/** Objects that hold provider structure rather than user or model content. */
 const STRUCTURE = new Set([
 	"choices", "delta", "message", "usage", "response", "item", "output", "content", "part", "parts",
 	"candidates", "content_block", "tool_calls", "function", "usageMetadata", "x_groq", "time_info",
@@ -12,7 +7,6 @@ const STRUCTURE = new Set([
 	"output_tokens_details", "input_tokens_details", "cache_creation",
 ]);
 
-/** Strings that name an API concept. Every other string becomes a length. */
 const LABELS = new Set([
 	"type", "object", "role", "status", "finish_reason", "stop_reason", "finishReason", "service_tier",
 ]);
