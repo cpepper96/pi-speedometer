@@ -1,0 +1,40 @@
+name: Live speed test
+
+# Spends real money (under 2 cents a run) and depends on live providers, so it
+# runs weekly and on demand instead of on every pull request.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 15 * * 1'
+
+permissions:
+  contents: read
+
+concurrency: live-speed
+
+jobs:
+  live-speed:
+    name: Compare with OpenRouter
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+
+    steps:
+      - name: Check for an API key
+        if: env.OPENROUTER_API_KEY == ''
+        run: echo "::notice::Skipped. Add an OPENROUTER_API_KEY repository secret to run this test."
+
+      - name: Checkout
+        if: env.OPENROUTER_API_KEY != ''
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        if: env.OPENROUTER_API_KEY != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Compare measured speeds with OpenRouter's
+        if: env.OPENROUTER_API_KEY != ''
+        run: npm run test:live

@@ -78,6 +78,12 @@ nix --extra-experimental-features 'nix-command flakes' develop -c nono pull alwa
 
 The sandbox profile lives in `.nono/pi-speedometer.json` and extends `always-further/pi`; project-specific grants go there.
 
+### Live speed test
+
+`npm run test:live` checks the measurement against real providers. It streams a short answer from about 10 cheap OpenRouter models, times each one as the extension does, and compares the result with OpenRouter's own record of that response. It passes when the median difference is within 10%.
+
+It needs an `OPENROUTER_API_KEY` environment variable and spends under 2 cents. In GitHub Actions it runs every Monday and on demand, once the repository has a secret with that name.
+
 ## License
 
 MIT

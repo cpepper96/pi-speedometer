@@ -28,7 +28,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "node --test test/*.test.ts",
+    "test:live": "node test/live/openrouter.ts"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"
