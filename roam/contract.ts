@@ -18,9 +18,8 @@ import {
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { speedPlugin } from "./plugin.ts";
 
-/** How often a response in progress is published, and how much time one sample covers. */
+/** How often a response in progress is published. */
 export const TICK_MS = 250;
-export const SAMPLES_MAX = 32;
 export const LAPS_MAX = 50;
 
 const orNull = <T extends Parameters<typeof union>[0][number]>(type: T) => union([type, nul()]);
@@ -34,11 +33,10 @@ export const Live = obj({
 	tps: orNull(num()),
 	/** How long the phase has lasted, for `thinking` and `stalled`. */
 	phaseMs: num(),
-	/** Visible output so far and the time it took, thinking left out. */
+	/** Tokens so far, hidden thinking only where the provider counts it. */
 	tokens: num(),
-	ms: num(),
-	/** One speed per tick, oldest first; `null` where none was known. */
-	samples: arr(orNull(num()), { max: SAMPLES_MAX }),
+	/** The fastest live speed so far. */
+	peak: num(),
 });
 export type Live = Static<typeof Live>;
 
@@ -58,7 +56,8 @@ export const Lap = obj({
 	ttftMs: orNull(num()),
 	firstOutputMs: orNull(num()),
 	firstOutputEstimated: bool(),
-	samples: arr(orNull(num()), { max: SAMPLES_MAX }),
+	/** The fastest live speed, an estimate. */
+	peak: num(),
 });
 export type Lap = Static<typeof Lap>;
 

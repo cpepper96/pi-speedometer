@@ -1,9 +1,8 @@
-// The line under a session's composer: the chosen gauge, small, and the speed. A press opens the pane.
+// The line under a session's composer: a small gauge and the speed. A press opens the pane.
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ComposerButtonProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useGauge } from "./choices.ts";
 import { ConversationSpeed } from "./contract.ts";
 import { SpeedPane } from "./contract.web.ts";
 import { Mini } from "./gauges/mini.tsx";
@@ -21,7 +20,6 @@ export function SpeedChip({ where: { session, conversation } }: ComposerButtonPr
 function Chip({ session, conversation }: { readonly session: SessionId; readonly conversation: ConversationKey }) {
 	const { t } = useMessages(messages);
 	const side = useSessionSide();
-	const [gauge] = useGauge();
 	const hold = useHeld(ConversationSpeed, { session, conversation }, READING);
 	const view = hold.kind === "ready" ? viewOf(hold.held.data.reading) : undefined;
 	if (view === undefined) return null;
@@ -43,7 +41,7 @@ function Chip({ session, conversation }: { readonly session: SessionId; readonly
 			onClick={() => side?.open(SpeedPane)}
 			type="button"
 		>
-			<Mini gauge={gauge} view={view} />
+			<Mini view={view} />
 			{text}
 		</button>
 	);

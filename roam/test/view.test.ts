@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { EMPTY, type Lap, type Live } from "../contract.ts";
-import { leadOf, scaleFor, speedText, viewOf } from "../view.ts";
+import { scaleFor, speedText, viewOf } from "../view.ts";
 
 const lap = (id: number, tokens: number, ms: number, model = "m"): Lap => ({
 	id,
@@ -14,7 +14,7 @@ const lap = (id: number, tokens: number, ms: number, model = "m"): Lap => ({
 	ttftMs: 100,
 	firstOutputMs: 100,
 	firstOutputEstimated: false,
-	samples: [],
+	peak: 0,
 });
 const live: Live = {
 	phase: "output",
@@ -23,8 +23,7 @@ const live: Live = {
 	tps: 90,
 	phaseMs: 0,
 	tokens: 180,
-	ms: 2000,
-	samples: [90],
+	peak: 90,
 };
 
 it("shows nothing before the first response", () => assert.equal(viewOf(EMPTY), undefined));
@@ -34,12 +33,12 @@ it("compares a live response with the same model's earlier ones", () => {
 	assert.equal(view.best, 300);
 	// All tokens over all the time, so a short answer doesn't count as much as a long one.
 	assert.equal(view.average, 250);
-	assert.equal(view.id, 4);
 	assert.ok(view.estimated);
-	assert.equal(leadOf(view.best!, view), 420);
+	assert.equal(view.tokens, 180);
+	assert.equal(view.max, 500);
 });
 
-it("does not race a finished response against itself", () => {
+it("does not compare a finished response with itself", () => {
 	const view = viewOf({ ...EMPTY, laps: [lap(1, 100, 1000)] })!;
 	assert.deepEqual([view.phase, view.tps, view.best, view.average, view.estimated], ["done", 100, null, null, false]);
 });

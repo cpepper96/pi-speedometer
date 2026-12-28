@@ -4,7 +4,7 @@ import { addExtras, blamesExtras } from "../src/extras.ts";
 import { type Calibrations, LiveMeter, learn } from "../src/live.ts";
 import { billedTokens, measure, type ResponseTrace } from "../src/measure.ts";
 import { type RawFacts, readRaw, readUpdate, type Signal, type TimedSignal } from "../src/signals.ts";
-import { EMPTY, LAPS_MAX, type Lap, type Live, type Reading, SAMPLES_MAX, TICK_MS } from "./contract.ts";
+import { EMPTY, LAPS_MAX, type Lap, type Live, type Reading, TICK_MS } from "./contract.ts";
 import type { Watcher } from "./tap.ts";
 
 /** What the conversations of a session share. */
@@ -88,7 +88,7 @@ class ResponseMeter implements Watcher {
 	readonly #live: LiveMeter;
 	readonly #signals: TimedSignal[] = [];
 	readonly #facts: Omit<RawFacts, "signals"> = {};
-	#samples: (number | null)[] = [];
+	#peak = 0;
 	#requestAt: number;
 	#retried = false;
 	#rawContent = false;
@@ -158,18 +158,15 @@ class ResponseMeter implements Watcher {
 		const state = this.#live.state(this.#now());
 		const tps = "tps" in state ? orNull(state.tps) : null;
 		const shown = tps === null ? null : rounded(tps);
-		// The wait for the first token says nothing about speed, so the history starts after it.
-		if (state.phase !== "waiting") this.#samples = [...this.#samples, shown].slice(-SAMPLES_MAX);
-		const { tokens, ms } = this.#live.progress();
+		this.#peak = Math.max(this.#peak, shown ?? 0);
 		this.#told.live({
 			phase: state.phase,
 			provider: this.#provider,
 			model: this.#model.id,
 			tps: shown,
 			phaseMs: "ms" in state ? Math.round(state.ms) : 0,
-			tokens: rounded(tokens),
-			ms: Math.round(ms),
-			samples: this.#samples,
+			tokens: Math.round(this.#live.tokens),
+			peak: this.#peak,
 		});
 	}
 
@@ -209,7 +206,7 @@ class ResponseMeter implements Watcher {
 				ttftMs: orNull(speed.ttftMs),
 				firstOutputMs: orNull(speed.firstOutputMs),
 				firstOutputEstimated: speed.firstOutputEstimated === true,
-				samples: this.#samples,
+				peak: this.#peak,
 			},
 			refused,
 		);

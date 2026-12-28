@@ -61,9 +61,9 @@ Works best on pi 1.6.1 or later. Older versions show no live thinking counts, an
 
 ## Pi Roam plugin
 
-The same package is a [Pi Roam](https://pi.dev) plugin with a live gauge beside each session. Pick a car speedometer, equalizer bars, or a race against the model's own average and best.
+The same package is a [Pi Roam](https://pi.dev) plugin with a live gauge beside each session. Pick a style: Sport, Vintage or Digital.
 
-![The three gauges: a car speedometer, equalizer bars, and a race](docs/roam-gauges.png)
+![Three speedometers: Sport, Vintage and Digital](docs/roam-gauges.png)
 
 ```bash
 pi-roam plugin install npm:pi-speedometer
@@ -99,7 +99,7 @@ npm run check:roam       # lint, and Pi Roam's own plugin check
 npm run test:roam        # a real Pi Roam server with a fake provider of known speed
 ```
 
-Set `CHROMIUM_BIN` to a Chrome or Chromium to also test the gauges in a browser, and `SPEED_SHOTS` to a folder to keep the screenshots.
+Set `CHROMIUM_BIN` to a Chrome or Chromium to also test the styles in a browser, and `SPEED_SHOTS` to a folder to keep the screenshots.
 
 ### Live speed test
 

@@ -2,8 +2,6 @@
 import type { Lap, Live, Reading } from "./contract.ts";
 
 export interface GaugeView {
-	/** One number per response, the same while it streams and once it is done. */
-	readonly id: number;
 	readonly phase: Live["phase"] | "done";
 	readonly phaseMs: number;
 	readonly provider: string;
@@ -15,10 +13,8 @@ export interface GaugeView {
 	/** Earlier responses of the same model; `null` without any. */
 	readonly best: number | null;
 	readonly average: number | null;
-	readonly samples: readonly (number | null)[];
-	/** Tokens timed so far and the time they took. */
+	/** This response's tokens so far, or all of them once it is done. */
 	readonly tokens: number;
-	readonly ms: number;
 	readonly lap: Lap | undefined;
 }
 
@@ -45,26 +41,19 @@ export function viewOf({ live, laps }: Reading): GaugeView | undefined {
 	const best = speeds.length === 0 ? null : Math.max(...speeds);
 	const tps = live === null ? (lap === undefined ? null : lapTps(lap)) : live.tps;
 	return {
-		id: live === null ? (lap?.id ?? 0) : (laps.at(-1)?.id ?? 0) + 1,
 		phase: live?.phase ?? "done",
 		phaseMs: live?.phaseMs ?? 0,
 		provider: now.provider,
 		model: now.model,
 		tps,
 		estimated: live !== null || lap?.speed?.method === "estimated",
-		max: scaleFor(Math.max(tps ?? 0, best ?? 0, ...now.samples.map((sample) => sample ?? 0))),
+		max: scaleFor(Math.max(tps ?? 0, best ?? 0, now.peak)),
 		best,
 		average: ms > 0 ? tokens / (ms / 1000) : null,
-		samples: now.samples,
-		tokens: live?.tokens ?? lap?.speed?.tokens ?? 0,
-		ms: live?.ms ?? lap?.speed?.ms ?? 0,
+		tokens: live?.tokens ?? lap?.output ?? 0,
 		lap,
 	};
 }
-
-/** How many tokens ahead of this response an answer at `tps` would be by now. */
-export const leadOf = (tps: number, { tokens, ms }: Pick<GaugeView, "tokens" | "ms">): number =>
-	(tps * ms) / 1000 - tokens;
 
 export const speedText = (tps: number | null, estimated: boolean): string =>
 	tps === null

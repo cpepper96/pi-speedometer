@@ -1,12 +1,12 @@
-// The pane beside a conversation: the gauge, which of the three it is, and the figures behind it.
+// The pane beside a conversation: the gauge, its style, and the figures behind it.
 import { Button, SegmentedControl, Text } from "@earendil-works/elanor-react";
 import { ErrorLine, NotAvailable, useAction, useHeld, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { GAUGES, type GaugeName, useGauge } from "./choices.ts";
+import { STYLES, type StyleName, useStyle } from "./choices.ts";
 import { ConversationSpeed, ExtrasSwitch, type Lap, type Reading } from "./contract.ts";
-import { Bars } from "./gauges/bars.tsx";
-import { Dial } from "./gauges/dial.tsx";
-import { Race } from "./gauges/race.tsx";
+import { Digital } from "./gauges/digital.tsx";
+import { Sport } from "./gauges/sport.tsx";
+import { Vintage } from "./gauges/vintage.tsx";
 import { messages } from "./messages.ts";
 import styles from "./speedometer.module.css";
 import { durationText, type GaugeView, lapTps, speedText, viewOf } from "./view.ts";
@@ -14,7 +14,7 @@ import { durationText, type GaugeView, lapTps, speedText, viewOf } from "./view.
 const READING = ["reading"] as const;
 const ON = ["on"] as const;
 const RECENT = 10;
-const DRAWN = { dial: Dial, bars: Bars, race: Race } as const satisfies Record<GaugeName, unknown>;
+const DRAWN = { sport: Sport, vintage: Vintage, digital: Digital } as const satisfies Record<StyleName, unknown>;
 const METHODS = {
 	server: "methodServer",
 	streamed: "methodStreamed",
@@ -38,21 +38,21 @@ export function SpeedPaneView({ session, conversation }: SidePartProps<undefined
 
 function Shown({ reading }: { readonly reading: Reading }) {
 	const { t } = useMessages(messages);
-	const [gauge, setGauge] = useGauge();
+	const [style, setStyle] = useStyle();
 	const view = viewOf(reading);
-	const Drawn = DRAWN[gauge];
+	const Drawn = DRAWN[style];
 	return (
-		<div className={styles.pane} data-speed-pane={gauge}>
-			<SegmentedControl.Root<GaugeName>
-				aria-label={t("gauge")}
+		<div className={styles.pane} data-speed-pane={style}>
+			<SegmentedControl.Root<StyleName>
+				aria-label={t("style")}
 				density="compact"
 				onValueChange={([next]) => {
-					if (next !== undefined) setGauge(next);
+					if (next !== undefined) setStyle(next);
 				}}
-				value={[gauge]}
+				value={[style]}
 			>
-				{GAUGES.map((each) => (
-					<SegmentedControl.Item data-speed-gauge={each} key={each} value={each}>
+				{STYLES.map((each) => (
+					<SegmentedControl.Item data-speed-style={each} key={each} value={each}>
 						{t(each)}
 					</SegmentedControl.Item>
 				))}

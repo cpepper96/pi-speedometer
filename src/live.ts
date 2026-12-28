@@ -98,11 +98,7 @@ export class LiveMeter {
 	private lastHiddenAt = 0;
 	private started = false;
 	private readonly cal: Calibration;
-	/** Time spent on visible output before `outputSince`, thinking left out. */
-	private outputMs = 0;
-	private outputSince: number | undefined;
-	private lastOutputAt = 0;
-	private outputTokens = 0;
+	private total = 0;
 
 	constructor(cal: Calibration) {
 		this.cal = cal;
@@ -117,6 +113,7 @@ export class LiveMeter {
 		if (signal.kind === "hidden") {
 			this.beginThinking(t);
 			this.hiddenTokens += signal.tokens;
+			this.total += signal.tokens;
 			this.lastHiddenAt = t;
 			return;
 		}
@@ -130,9 +127,7 @@ export class LiveMeter {
 		for (const [cls, n] of Object.entries(estimateByClass(signal.size, signal.channel === "tool"))) {
 			tokens += n * this.cal.factor[cls as TokenClass];
 		}
-		if (this.outputSince === undefined) this.outputSince = t;
-		else this.outputTokens += tokens;
-		this.lastOutputAt = t;
+		this.total += tokens;
 		this.window.push({ t, tokens });
 		while (this.window[0]!.t < t - WINDOW_MS) this.window.shift();
 	}
@@ -157,10 +152,9 @@ export class LiveMeter {
 		return { phase: "output", tps: tokens / (span / 1000) };
 	}
 
-	/** Visible output so far, first chunks left out, and the time it took. */
-	progress(): { tokens: number; ms: number } {
-		const running = this.outputSince === undefined ? 0 : this.lastOutputAt - this.outputSince;
-		return { tokens: this.outputTokens, ms: this.outputMs + running };
+	/** Tokens so far, hidden thinking only where the provider counts it. */
+	get tokens(): number {
+		return this.total;
 	}
 
 	private isUncountable(signal: Signal & { kind: "content" }): boolean {
@@ -171,8 +165,6 @@ export class LiveMeter {
 		if (this.thinkingSince !== undefined) return;
 		this.started = true;
 		this.thinkingSince = t;
-		if (this.outputSince !== undefined) this.outputMs += this.lastOutputAt - this.outputSince;
-		this.outputSince = undefined;
 		this.hiddenTokens = 0;
 		this.window = [];
 	}

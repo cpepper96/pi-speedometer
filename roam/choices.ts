@@ -1,13 +1,13 @@
-// The gauge a person picked, kept in their browser for every session.
+// The style of speedometer a person picked, kept in their browser for every session.
 import { oneOf } from "@earendil-works/pi-roam/v1";
 import { plugin, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 
-export const GAUGES = ["dial", "bars", "race"] as const;
-export type GaugeName = (typeof GAUGES)[number];
+export const STYLES = ["sport", "vintage", "digital"] as const;
+export type StyleName = (typeof STYLES)[number];
 
-const GaugeSlot = plugin("cpepper96.speedometer").pageSlot<GaugeName>("gauge", {
-	initial: "dial",
-	stored: { version: 1, schema: oneOf(...GAUGES) },
+const StyleSlot = plugin("cpepper96.speedometer").pageSlot<StyleName>("style", {
+	initial: "sport",
+	stored: { version: 1, schema: oneOf(...STYLES) },
 });
 
-export const useGauge = () => usePageSlot(GaugeSlot, "all");
+export const useStyle = () => usePageSlot(StyleSlot, "all");

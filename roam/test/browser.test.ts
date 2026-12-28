@@ -1,4 +1,4 @@
-// The three gauges as a page draws them, live and done, on a desktop and a phone. A browser test: it runs only with
+// The three styles as a page draws them, live and done, on a desktop and a phone. A browser test: it runs only with
 // `CHROMIUM_BIN`. With `SPEED_SHOTS` naming a folder it also leaves the README's screenshots there.
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
@@ -12,7 +12,7 @@ import {
 	PHONE,
 	type Viewport,
 } from "@earendil-works/pi-roam/v1/testing";
-import { GAUGES, type GaugeName } from "../choices.ts";
+import { STYLES, type StyleName } from "../choices.ts";
 import { fakeProvider } from "./provider.ts";
 import { addModels, newSession, pickModel, piOf, reading, repositoryCopy, say } from "./world.ts";
 
@@ -20,7 +20,7 @@ const SHOTS = process.env.SPEED_SHOTS;
 const DESKTOP: Viewport = { width: 1300, height: 900, phone: false };
 
 it(
-	"draws each gauge, live and done",
+	"draws each style, live and done",
 	{ skip: process.env.CHROMIUM_BIN === undefined && "no CHROMIUM_BIN" },
 	async () => {
 		const copy = await repositoryCopy();
@@ -30,8 +30,8 @@ it(
 			context,
 		);
 		const b = page.browser;
-		const gauge = async (name: GaugeName) => {
-			await b.click(`[data-speed-gauge="${name}"]`);
+		const pick = async (name: StyleName) => {
+			await b.click(`[data-speed-style="${name}"]`);
 			await b.wait(`document.querySelector("[data-speed-pane=${name}]") !== null`);
 		};
 		try {
@@ -42,7 +42,7 @@ it(
 			const rates = [140, 95, 180];
 			fake.answer(...rates.map((rate) => ({ rate, hidden: 60, visible: 120 })), {
 				rate: 160,
-				hidden: 1600,
+				hidden: 1000,
 				visible: 4000,
 			});
 			for (const [n] of rates.entries()) {
@@ -55,8 +55,8 @@ it(
 			await b.wait(`document.querySelector("[data-speed-chip=done]") !== null`);
 			await b.click("[data-speed-chip]");
 			await b.wait(`document.querySelectorAll("[data-speed-lap]").length === 3`);
-			for (const name of GAUGES) {
-				await gauge(name);
+			for (const name of STYLES) {
+				await pick(name);
 				await b.settled("[data-speed-pane]");
 				await shot(b, `${name}-done`);
 			}
@@ -64,11 +64,15 @@ it(
 			await say(world, session, "A hard one");
 			await b.wait(`document.querySelector("[data-speed-state=thinking]") !== null`);
 			await new Promise((resolve) => setTimeout(resolve, 3000));
-			await shot(b, "race-thinking");
+			await shot(b, "digital-thinking");
+			for (const name of ["vintage", "sport"] as const) {
+				await pick(name);
+				await shot(b, `${name}-thinking`);
+			}
 			await b.wait(`document.querySelector("[data-speed-state=output]") !== null`);
 			await new Promise((resolve) => setTimeout(resolve, 1500));
-			for (const name of GAUGES) {
-				await gauge(name);
+			for (const name of STYLES) {
+				await pick(name);
 				await new Promise((resolve) => setTimeout(resolve, 700));
 				await shot(b, `${name}-live`);
 			}
@@ -76,8 +80,8 @@ it(
 			await size(b, PHONE);
 			await new Promise((resolve) => setTimeout(resolve, 700));
 			assert.ok(await fits(b), "the pane is wider than the phone");
-			for (const name of GAUGES) {
-				await gauge(name);
+			for (const name of STYLES) {
+				await pick(name);
 				await new Promise((resolve) => setTimeout(resolve, 700));
 				await shot(b, `${name}-phone-dark`);
 			}
