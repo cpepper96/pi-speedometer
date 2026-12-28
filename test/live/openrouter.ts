@@ -52,7 +52,7 @@ export function pickModels(models: readonly Model[]): Model[] {
 				price(m) <= MAX_PRICE &&
 				Number(m.pricing?.prompt) * 1e6 <= MAX_PRICE &&
 				!Number(m.pricing?.request ?? 0) &&
-				!m.id.includes(":") &&
+				!/^~|:/.test(m.id) && // aliases of other models, and variants such as :free
 				!m.expiration_date &&
 				m.architecture?.output_modalities?.join() === "text",
 		)

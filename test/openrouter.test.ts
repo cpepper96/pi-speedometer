@@ -14,7 +14,7 @@ const model = (id: string, perMillion: number, over: Partial<Model> = {}): Model
 test("picks cheap paid text models from different authors", () => {
 	const picked = pickModels([
 		model("a/one", 0.2), model("a/two", 0.1), model("b/free", 0), model("c/pricey", 5),
-		model("d/x:free", 0.1), model("openrouter/auto", 0.1), model("e/retiring", 0.1, { expiration_date: "2027-01-01" }),
+		model("d/x:free", 0.1), model("~a/latest", 0.1), model("openrouter/auto", 0.1), model("e/retiring", 0.1, { expiration_date: "2027-01-01" }),
 		model("f/fee", 0.1, { pricing: { prompt: "0", completion: "1e-7", request: "0.01" } }),
 		model("g/image", 0.1, { architecture: { output_modalities: ["text", "image"] } }),
 		model("h/thinker", 0.5, { supported_parameters: ["reasoning"] }),
