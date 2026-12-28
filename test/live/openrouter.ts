@@ -16,6 +16,8 @@ import { type RawFacts, readRaw, type TimedSignal } from "../../src/signals.ts";
 const API = "https://openrouter.ai/api/v1";
 const PROMPT = "Explain how rivers form and change over time, in about 350 words of plain paragraphs.";
 const MAX_TOKENS = 1200;
+/** Hidden thinking alone can take more than that, and then no visible text comes to time it by. */
+const MAX_TOKENS_HIDDEN = 4000;
 /** USD per million tokens. OpenRouter also enforces this on every request. */
 const MAX_PRICE = 0.6;
 
@@ -136,7 +138,7 @@ async function runModel(model: Model, hidden: boolean, headers: HeadersInit, fet
 		body: JSON.stringify({
 			model: model.id,
 			messages: [{ role: "user", content: PROMPT }],
-			max_tokens: MAX_TOKENS,
+			max_tokens: hidden ? MAX_TOKENS_HIDDEN : MAX_TOKENS,
 			stream: true,
 			stream_options: { include_usage: true },
 			provider: { max_price: { prompt: MAX_PRICE, completion: MAX_PRICE } },
