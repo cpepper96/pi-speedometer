@@ -78,6 +78,10 @@ nix --extra-experimental-features 'nix-command flakes' develop -c nono pull alwa
 
 The sandbox profile lives in `.nono/pi-speedometer.json` and extends `always-further/pi`; project-specific grants go there.
 
+### Try it in real pi
+
+`node .agents/skills/verify-pi-speedometer/scripts/verify.mjs` types into a real pi that is connected to a local provider running at exactly 100 tok/s, and checks what the footer shows. It needs tmux, but no API key. Coding agents can use it as the `verify-pi-speedometer` skill.
+
 ### Live speed test
 
 `npm run test:live` checks the measurement against real providers. It streams a short answer from about 10 cheap OpenRouter models, times each one as the extension does, and compares the result with OpenRouter's own record of that response. It passes when the median difference is within 10%.
