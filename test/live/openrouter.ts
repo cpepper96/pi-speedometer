@@ -38,7 +38,8 @@ export interface Model {
 	expiration_date?: string | null;
 }
 
-const canReason = (m: Model) => m.supported_parameters?.includes("reasoning") ?? false;
+const canReason = (m: Model) =>
+	m.supported_parameters?.some((p) => p === "reasoning" || p === "reasoning_effort") ?? false;
 
 /** Cheapest paid text models, one per author so the hosts vary. Free ones are heavily rate limited. */
 export function pickModels(models: readonly Model[]): Model[] {
