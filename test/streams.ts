@@ -116,7 +116,7 @@ export function responses(o: StreamOptions & { rounds?: number; openLate?: boole
 	return events;
 }
 
-export function anthropic(o: StreamOptions & { counts?: boolean } = {}): Event[] {
+export function anthropic(o: StreamOptions & { counts?: boolean; summary?: string } = {}): Event[] {
 	const { visible, reasoning } = settings(o);
 	const delta = (d: object) => ({ type: "content_block_delta", delta: d });
 	const events: Event[] = [
@@ -127,7 +127,7 @@ export function anthropic(o: StreamOptions & { counts?: boolean } = {}): Event[]
 	}
 	events.push(
 		// The summary lands only once thinking is over.
-		[timeOf(o, reasoning), delta({ type: "thinking_delta", thinking: "A short summary." })],
+		[timeOf(o, reasoning), delta({ type: "thinking_delta", thinking: o.summary ?? "A short summary." })],
 		...chunks(o, reasoning, visible, (text) => delta({ type: "text_delta", text })),
 		[
 			timeOf(o, reasoning + visible),

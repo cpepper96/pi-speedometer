@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addExtras, canLookUp, lookUpGeneration, THINKING_TOKEN_COUNT_BETA } from "../src/extras.ts";
+import { addExtras, canLookUp, lookUpGeneration, supportsExtras, THINKING_TOKEN_COUNT_BETA } from "../src/extras.ts";
 import { redact } from "../src/recorder.ts";
 
 const SECRET = "hunter2";
@@ -45,12 +45,24 @@ test("OpenRouter lookups only happen on OpenRouter itself", () => {
 });
 
 test("OpenRouter lookup retries until the record exists", async () => {
-	const replies = [new Response("{}", { status: 404 }), Response.json({ data: { provider_name: "Host", generation_time: 1600 } })];
+	const replies = [new Response("{}", { status: 404 }), Response.json({ data: { provider_name: "Host", generation_time: 4600, latency: 3000, streamed: true } })];
 	const urls: string[] = [];
 	const fetchFn = (async (url: string) => (urls.push(url), replies.shift()!)) as unknown as typeof fetch;
 	const found = await lookUpGeneration("gen-1", "key", new AbortController().signal, { fetchFn, delays: [0, 0, 0] });
-	assert.deepEqual(found, { host: "Host", server: { generationMs: 1600 } });
+	assert.deepEqual(found, { host: "Host", server: { generationMs: 1600, afterFirstToken: true } });
 	assert.deepEqual(urls, Array(2).fill("https://openrouter.ai/api/v1/generation?id=gen-1"));
+});
+
+test("OpenRouter times are used only when they can be told apart", async () => {
+	for (const data of [{ generation_time: 1600 }, { generation_time: 1600, latency: 1600, streamed: true }, { generation_time: 1600, latency: 400 }]) {
+		const fetchFn = (async () => Response.json({ data })) as unknown as typeof fetch;
+		assert.deepEqual(await lookUpGeneration("gen-1", "key", new AbortController().signal, { fetchFn, delays: [0] }), {});
+	}
+});
+
+test("extras need a pi version that reports rejected requests", () => {
+	for (const v of ["1.6.1", "1.12.0", "2.0.0"]) assert.equal(supportsExtras(v), true, v);
+	for (const v of ["0.78.0", "0.99.0", "1.0.4", "1.6.0", undefined]) assert.equal(supportsExtras(v), false, v);
 });
 
 test("OpenRouter lookup gives up quietly when refused", async () => {

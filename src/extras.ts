@@ -7,6 +7,20 @@ import type { ServerTiming } from "./signals.ts";
 
 export const THINKING_TOKEN_COUNT_BETA = "thinking-token-count-2026-05-13";
 
+/**
+ * Pi 1.6.1 is the first version that reports a rejected request to extensions,
+ * so a setting the provider stops accepting can be noticed. Versions before
+ * 0.85.0 would also put the Anthropic beta in the request body, where it fails.
+ */
+export function supportsExtras(piVersion: string | undefined): boolean {
+	const [major = 0, minor = 0, patch = 0] = (piVersion ?? "").split(".").map((n) => parseInt(n, 10) || 0);
+	return major !== 1 ? major > 1 : minor !== 6 ? minor > 6 : patch >= 1;
+}
+
+/** Whether a provider's error blames a setting that `addExtras` added. */
+export const blamesExtras = (error: string | undefined) =>
+	/thinking-token-count|anthropic-beta|perf_metrics/i.test(error ?? "");
+
 interface ModelInfo {
 	provider: string;
 	api: string;
@@ -74,11 +88,20 @@ export async function lookUpGeneration(
 			});
 			if (res.ok) {
 				const { data } = (await res.json()) as {
-					data?: { provider_name?: string | null; generation_time?: number | null };
+					data?: {
+						provider_name?: string | null;
+						generation_time?: number | null;
+						latency?: number | null;
+						streamed?: boolean | null;
+					};
 				};
 				const generation: Generation = {};
 				if (data?.provider_name) generation.host = data.provider_name;
-				if (data?.generation_time) generation.server = { generationMs: data.generation_time };
+				// generation_time includes the wait for the first token, which is `latency`.
+				const { generation_time: total, latency: first, streamed } = data ?? {};
+				if (streamed && total && first && first < total) {
+					generation.server = { generationMs: total - first, afterFirstToken: true };
+				}
 				return generation;
 			}
 			await res.body?.cancel();

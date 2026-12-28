@@ -15,9 +15,10 @@ The first chunk's tokens are left out of `streamed` and `estimated`, because the
 
 - **Too short.** A reply with under 50 timed tokens, or under 200 ms of streaming, gets no speed of its own and stays out of averages. The status line shows the session average instead.
 - **Late start signals.** If the hidden part would be over 5 times faster than the visible part, the signal came too late to trust, and the speed is estimated.
-- **Summaries.** If thinking text is much shorter than the billed reasoning tokens, it is a summary, and its length and timing are ignored.
+- **Summaries.** If thinking text is much shorter than the billed reasoning tokens, it is a summary, and its length and timing are ignored. Claude and Gemini thinking text is always treated as a summary.
 - **Missing counts.** If far more tokens were billed than shown and no reasoning count was sent, the speed is estimated from the visible text.
 - **Impossible server timings.** A server time longer than the whole request is ignored.
+- **Cache warming.** Pi can send its own cache-refresh request while a long response streams. It is kept out of the measurement.
 - **Failed attempts.** If an HTTP attempt failed before the response, `ttft` and `first output` are left out.
 - **Aborted and failed responses** are not recorded.
 
@@ -31,7 +32,7 @@ The first chunk's tokens are left out of `streamed` and `estimated`, because the
 | [Fireworks](https://docs.fireworks.ai/api-reference/post-chatcompletions) | `perf_metrics`: `server-processing-time` − `server-time-to-first-token` |
 | [vLLM](https://docs.vllm.ai/en/v0.35.0/features/per_request_metrics/) | `metrics.generation_time_ms`, with `--enable-per-request-metrics` |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) | `timings.predicted_ms`, `prompt_ms` |
-| [OpenRouter](https://openrouter.ai/docs/api-reference/get-a-generation.md) | `generation_time`, looked up after the response |
+| [OpenRouter](https://openrouter.ai/docs/api-reference/get-a-generation.md) | `generation_time` − `latency`, looked up after the response. Skipped when reasoning was hidden, because the docs do not say whether `latency` covers it. |
 
 These come from provider documentation. They apply to OpenAI-compatible endpoints, so Fireworks models that pi calls through the Anthropic format use another method. The CSV export keeps the client's own measurement beside the server's, so the two can be compared.
 
@@ -41,7 +42,7 @@ The clock starts when pi sends the request, so time spent in other extensions is
 
 ## Live speed
 
-Live speed is always an estimate, because most providers send exact counts only at the end. It covers the last 2 seconds. Characters are converted to tokens with a ratio that is corrected after each response, separately for each provider, model and kind of text.
+Live speed is always an estimate, because most providers send exact counts only at the end. It covers the last 2 seconds, and says so when output stalls. Characters are converted to tokens with a ratio that is corrected after each response, separately for each provider, model and kind of text.
 
 During hidden thinking, the line shows elapsed time. It adds tokens and speed only when the provider streams a running count, as Anthropic does with its beta header. On Anthropic models other than Opus 5.6 and Sonnet 5.6, counts are not sent while thinking summaries are on, which is pi's default.
 

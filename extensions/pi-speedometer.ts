@@ -16,8 +16,8 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { addExtras, canLookUp, lookUpGeneration } from "../src/extras.ts";
+import { type ExtensionAPI, type ExtensionContext, VERSION } from "@earendil-works/pi-coding-agent";
+import { addExtras, blamesExtras, canLookUp, lookUpGeneration, supportsExtras } from "../src/extras.ts";
 import {
 	averages,
 	formatCsv,
@@ -30,7 +30,7 @@ import {
 	type TurnStat,
 } from "../src/format.ts";
 import { type Calibration, LiveMeter, learn, newCalibration } from "../src/live.ts";
-import { applyServerTiming, measure, type ResponseTrace } from "../src/measure.ts";
+import { applyServerTiming, measure, type ResponseTrace, splitTokens } from "../src/measure.ts";
 import { redact } from "../src/recorder.ts";
 import { type RawFacts, readRaw, readUpdate, type Signal, type TimedSignal } from "../src/signals.ts";
 
@@ -48,6 +48,10 @@ interface Capture {
 	turnStart: number;
 	requestAt: number;
 	requestSent: boolean;
+	/** The provider has started to answer. */
+	responding: boolean;
+	/** Pi's cache warmer sent a request of its own while this one streamed. */
+	warmed: boolean;
 	retried: boolean;
 	extrasAdded: boolean;
 	signals: TimedSignal[];
@@ -68,9 +72,18 @@ function loadExtrasSetting(): boolean {
 	}
 }
 
-// Claude's thinking text is a summary. Other models start as "real tokens" and
-// are corrected after the first response that reports a reasoning count.
-const startsAsSummary = (modelId: string) => /claude/i.test(modelId);
+// These only ever show summaries of their thinking. Other models start as "real
+// tokens" and are corrected after the first response that reports a reasoning count.
+const alwaysSummarizes = (modelId: string) => /claude|gemini/i.test(modelId);
+
+/** Pi's cache warmer repeats a request with the output capped at one token. */
+const isCacheWarming = (payload: unknown) => {
+	const p = (payload ?? {}) as Record<string, unknown>;
+	// Some APIs raise the cap to their own minimum of 16.
+	return ["max_tokens", "max_completion_tokens", "max_output_tokens"].some(
+		(key) => typeof p[key] === "number" && p[key] <= 16,
+	);
+};
 
 export default function (pi: ExtensionAPI) {
 	const history: TurnStat[] = [];
@@ -111,7 +124,7 @@ export default function (pi: ExtensionAPI) {
 		const key = `${provider}/${model}`;
 		let cal = calibrations.get(key);
 		if (!cal) {
-			cal = newCalibration(startsAsSummary(model));
+			cal = newCalibration(alwaysSummarizes(model));
 			calibrations.set(key, cal);
 		}
 		return cal;
@@ -121,6 +134,8 @@ export default function (pi: ExtensionAPI) {
 		turnStart,
 		requestAt: turnStart,
 		requestSent: false,
+		responding: false,
+		warmed: false,
 		retried: false,
 		extrasAdded: false,
 		signals: [],
@@ -157,7 +172,7 @@ export default function (pi: ExtensionAPI) {
 		const text = state && formatLive(state);
 		if (!state || !text || text === liveText) return;
 		liveText = text;
-		paint(ctx, state.phase === "waiting" ? NaN : (state.tps ?? NaN), text);
+		paint(ctx, "tps" in state ? (state.tps ?? NaN) : NaN, text);
 	};
 
 	const addSignals = (current: Capture, signals: readonly Signal[], t: number, ctx: ExtensionContext) => {
@@ -190,7 +205,8 @@ export default function (pi: ExtensionAPI) {
 			const found = await lookUpGeneration(id, auth.apiKey, signal);
 			if (!found || signal.aborted) return;
 			if (found.host) stat.host = found.host;
-			if (found.server) stat.speed = applyServerTiming(stat.speed, trace, found.server);
+			// Its first-token time may not count hidden reasoning, so keep our own speed there.
+			if (found.server && splitTokens(trace).hidden === 0) stat.speed = applyServerTiming(stat.speed, trace, found.server);
 			if (history.at(-1) === stat && !liveTimer) showTurn(ctx, stat, false);
 		} catch {
 			// Optional detail. The client's own measurement is already on screen.
@@ -219,33 +235,28 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("before_provider_request", (event, ctx) => {
-		// Requests outside a turn, such as compaction, are not measured or changed.
-		if (!capture || !ctx.model) return;
+		if (!ctx.model) return;
+		// Cache warming gets the same settings, so it repeats the request it is warming.
+		const payload =
+			extras && extrasAccepted && supportsExtras(VERSION) ? addExtras(ctx.model, event.payload) : undefined;
+		if (!capture) return payload;
+		if (capture.requestSent && (capture.responding || isCacheWarming(event.payload))) {
+			capture.warmed = true;
+			return payload;
+		}
 		// Pi can rebuild and resend a request, so measure only the last one.
 		if (capture.requestSent) capture = newCapture(ctx, capture.turnStart);
 		capture.requestSent = true;
-		const payload = extras && extrasAccepted ? addExtras(ctx.model, event.payload) : undefined;
 		capture.extrasAdded = payload !== undefined;
 		capture.requestAt = now();
 		return payload;
 	});
 
-	pi.on("after_provider_response", (event, ctx) => {
-		if (!capture) return;
+	pi.on("after_provider_response", (event) => {
+		if (!capture || capture.warmed) return;
 		record(capture, { t: now(), kind: "http", status: event.status });
-		if (event.status < 400) return;
-		capture.retried = true;
-		if (event.status === 400 && capture.extrasAdded) {
-			extrasAccepted = false;
-			if (ctx.hasUI) {
-				ctx.ui.notify(
-					"pi-speedometer had added a speed setting to the request that just failed. " +
-						"It is off for this session in case that was the cause. Try again, " +
-						"or run /speed extras off to keep it off.",
-					"warning",
-				);
-			}
-		}
+		if (event.status < 400) capture.responding = true;
+		else capture.retried = true;
 	});
 
 	pi.on("provider_stream_event", (event, ctx) => {
@@ -254,6 +265,13 @@ export default function (pi: ExtensionAPI) {
 		const facts = readRaw(event.api, event.data);
 		record(capture, { t, kind: "raw", api: event.api, data: recordingPath && redact(event.data) });
 		if (!facts) return;
+		capture.responding = true;
+		if (capture.warmed) {
+			// Raw events from the warming request look the same as ours, so take
+			// content from Pi's own events, which only cover this response.
+			addSignals(capture, facts.signals.filter((s) => s.kind === "hidden"), t, ctx);
+			return;
+		}
 		const { signals, ...rest } = facts;
 		for (const [key, value] of Object.entries(rest)) {
 			if (value !== undefined) Object.assign(capture.facts, { [key]: value });
@@ -263,9 +281,11 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("message_update", (event, ctx) => {
-		if (!capture || capture.rawContent) return;
+		if (!capture || (capture.rawContent && !capture.warmed)) return;
 		const t = now();
-		const signals = readUpdate(event.assistantMessageEvent);
+		capture.responding = true;
+		const api = event.message.role === "assistant" ? event.message.api : "";
+		const signals = readUpdate(api, event.assistantMessageEvent);
 		if (signals.length) record(capture, { t, kind: "update", signals });
 		addSignals(capture, signals, t, ctx);
 	});
@@ -300,6 +320,17 @@ export default function (pi: ExtensionAPI) {
 		}
 
 		const failed = !["stop", "length", "toolUse"].includes(msg.stopReason);
+		if (failed && done.extrasAdded && blamesExtras(msg.errorMessage)) {
+			extrasAccepted = false;
+			if (ctx.hasUI) {
+				ctx.ui.notify(
+					"The provider rejected a speed setting that pi-speedometer added to your request. " +
+						"The setting is now off for this session, so please try again. " +
+						"To keep it off, run /speed extras off.",
+					"warning",
+				);
+			}
+		}
 		if (failed || !msg.usage?.output || !done.signals.length) {
 			// Partial counts would mislead, so go back to the last good result.
 			const last = history.at(-1);
@@ -319,7 +350,7 @@ export default function (pi: ExtensionAPI) {
 			reasoning,
 			server: done.facts.server,
 			retried: done.retried,
-			thinkingIsSummary: calibration.thinkingIsSummary,
+			thinkingIsSummary: calibration.alwaysSummarizes,
 		};
 		learn(calibration, trace);
 
@@ -414,7 +445,8 @@ export default function (pi: ExtensionAPI) {
 						return unknown();
 					}
 					ctx.ui.notify(
-						`Speed extras are ${!extras ? "off" : extrasAccepted ? "on" : "paused for this session after a failed request"}.\n` +
+						`Speed extras are ${!extras ? "off" : extrasAccepted ? "on" : "paused for this session after a rejected request"}.\n` +
+							(supportsExtras(VERSION) ? "" : "Pi 1.6.1 or later is needed for the Anthropic and Fireworks settings.\n") +
 							"  Anthropic: asks for live token counts during thinking (beta header)\n" +
 							"  Fireworks: asks for server timings in the response\n" +
 							"  OpenRouter: looks up each response's host and generation time afterwards\n" +

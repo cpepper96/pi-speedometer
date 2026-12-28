@@ -25,10 +25,10 @@ To get better data, the extension adds a setting to some requests. **This is on 
 | Provider | What it does | What you get |
 | --- | --- | --- |
 | Anthropic | Adds the `thinking-token-count-2026-05-13` [beta header](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/blocks) when thinking is on | Live speed during hidden thinking |
-| Fireworks | Adds [`perf_metrics_in_response`](https://docs.fireworks.ai/faq-new/models-inference/how-to-get-performance-metrics-for-streaming-responses) | The server's own timings |
+| Fireworks, on models pi calls through the OpenAI format | Adds [`perf_metrics_in_response`](https://docs.fireworks.ai/faq-new/models-inference/how-to-get-performance-metrics-for-streaming-responses) | The server's own timings |
 | OpenRouter | Sends nothing extra with the request. Afterwards, [looks up](https://openrouter.ai/docs/api-reference/get-a-generation.md) the response by ID with your OpenRouter key | The host that served it and its generation time |
 
-This applies only when pi talks to these providers directly, not through a proxy. If Anthropic or Fireworks rejects a changed request with a 400 error, the extension tells you and stops adding settings for the rest of the session.
+This applies only when pi talks to these providers directly, not through a proxy. The Anthropic and Fireworks settings need pi 1.6.1 or later. If a provider rejects one, that request fails, and the extension tells you and stops adding settings for the rest of the session.
 
 To turn all of it off, run `/speed extras off`. The choice is saved in `~/.pi/pi-speedometer.json`. You still get a final speed without it.
 
@@ -57,7 +57,7 @@ Or try it without installing:
 pi -e npm:pi-speedometer
 ```
 
-Works best on pi 0.99.0 or later. Older versions lack the raw stream events, so server timings and live thinking counts are unavailable there, and some hidden-reasoning speeds are rougher estimates.
+Works best on pi 1.6.1 or later. Older versions show no live thinking counts, and versions before 0.99.0 also lack server timings and give rougher estimates for some hidden reasoning.
 
 ## Development
 

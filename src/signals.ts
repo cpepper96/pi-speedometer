@@ -136,8 +136,8 @@ function readCompletions(chunk: Obj): RawFacts {
 		}
 		facts.signals.push(...content("text", delta.content), ...content("text", delta.refusal));
 		for (const call of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
-			const fn = obj(obj(call)?.function);
-			facts.signals.push(...content("tool", fn?.name), ...content("tool", fn?.arguments));
+			const fn = obj(obj(call)?.function) ?? obj(obj(call)?.custom);
+			facts.signals.push(...content("tool", fn?.name), ...content("tool", fn?.arguments ?? fn?.input));
 		}
 	}
 	return facts;
@@ -146,9 +146,15 @@ function readCompletions(chunk: Obj): RawFacts {
 function readResponses(event: Obj): RawFacts {
 	const signals: Signal[] = [];
 	switch (event.type) {
-		case "response.output_item.added":
-			if (obj(event.item)?.type === "reasoning") signals.push({ kind: "open" });
+		case "response.output_item.added": {
+			const item = obj(event.item);
+			if (item?.type === "reasoning") signals.push({ kind: "open" });
+			// The name counts as output, so a call with no arguments is still seen.
+			if (item?.type === "function_call" || item?.type === "custom_tool_call") {
+				signals.push(...content("tool", item.name));
+			}
 			break;
+		}
 		case "response.reasoning_summary_text.delta":
 			signals.push(...content("summary", event.delta));
 			break;
@@ -171,8 +177,10 @@ function readResponses(event: Obj): RawFacts {
 function readAnthropic(event: Obj): RawFacts {
 	const signals: Signal[] = [];
 	if (event.type === "content_block_start") {
-		const type = obj(event.content_block)?.type;
-		if (type === "thinking" || type === "redacted_thinking") signals.push({ kind: "open" });
+		const block = obj(event.content_block);
+		if (block?.type === "thinking" || block?.type === "redacted_thinking") signals.push({ kind: "open" });
+		// The name counts as output, so a call with no arguments is still seen.
+		if (block?.type === "tool_use") signals.push(...content("tool", block.name));
 	} else if (event.type === "content_block_delta") {
 		const delta = obj(event.delta) ?? {};
 		const tokens = num(delta.estimated_tokens);
@@ -201,11 +209,27 @@ export function readRaw(api: string, data: unknown): RawFacts | undefined {
 	return event ? RAW_READERS[api]?.(event) : undefined;
 }
 
+/**
+ * APIs where Pi's `thinking_start` means the provider opened a reasoning block.
+ * For the others (Gemini, Bedrock, Mistral) Pi sends it with the first thinking
+ * text, which can be seconds after thinking began.
+ */
+const SIGNALS_THINKING_START = new Set([
+	"anthropic-messages",
+	"openai-responses",
+	"azure-openai-responses",
+	"openai-codex-responses",
+	"google-interactions",
+]);
+
 /** Signals from Pi's normalized `message_update` events. */
-export function readUpdate(event: { type: string; delta?: unknown }): Signal[] {
+export function readUpdate(api: string, event: { type: string; delta?: unknown }): Signal[] {
 	switch (event.type) {
 		case "thinking_start":
-			return [{ kind: "open" }];
+			return SIGNALS_THINKING_START.has(api) ? [{ kind: "open" }] : [];
+		case "toolcall_start":
+			// Stands in for the tool's name, so a call with no arguments is still seen.
+			return [{ kind: "content", channel: "tool", size: { latin: 4, cjk: 0 } }];
 		case "thinking_delta":
 			return content("thinking", event.delta);
 		case "text_delta":

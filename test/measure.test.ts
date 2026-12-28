@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyServerTiming, type Method, measure, type Speed, tps } from "../src/measure.ts";
-import { readUpdate, type TimedSignal } from "../src/signals.ts";
+import { readRaw, readUpdate, type TimedSignal } from "../src/signals.ts";
 import { anthropic, completions, play, responses, type StreamOptions } from "./streams.ts";
 
 const near = (actual: number | undefined, expected: number, share: number, what: string) =>
@@ -82,7 +82,7 @@ test("a failed attempt first leaves speed intact but drops ttft", () => {
 
 test("Pi's normalized events work when raw events are missing", () => {
 	const at = (t: number, type: string, delta?: string): TimedSignal[] =>
-		readUpdate({ type, delta }).map((s) => ({ ...s, t }));
+		readUpdate("openai-responses", { type, delta }).map((s) => ({ ...s, t }));
 	const signals = [...at(500, "thinking_start"), ...at(6500, "thinking_delta", "Summary.")];
 	for (let i = 1; i <= 200; i++) signals.push(...at(6500 + i * 10, "text_delta", "word"));
 	check(measure({ requestAt: 0, endAt: 8500, signals, output: 800, reasoning: 600 }), "boundary", 100);
@@ -121,4 +121,38 @@ test("spots output counts that leave reasoning out", () => {
 	});
 	assert.equal(play("openai-completions", {}, completions({ final: usage(810) })).facts.outputExcludesReasoning, true);
 	assert.equal(play("openai-completions", {}, completions({ final: usage(210) })).facts.outputExcludesReasoning, false);
+});
+
+test("does not trust Gemini's thinking_start, which arrives with the first summary", () => {
+	for (const summaryAt of [2500, 5500, 8500]) {
+		const at = (t: number, type: string, delta?: string): TimedSignal[] =>
+			readUpdate("google-generative-ai", { type, delta }).map((s) => ({ ...s, t }));
+		const signals = [...at(summaryAt, "thinking_start"), ...at(summaryAt, "thinking_delta", "Considering.")];
+		for (let i = 1; i <= 300; i++) signals.push(...at(10_500 + i * 10, "text_delta", "word"));
+		check(measure({ requestAt: 0, endAt: 13_500, signals, output: 1300, reasoning: 1000 }), "estimated", 100);
+	}
+});
+
+test("a summary almost as long as a short thought is still a summary", () => {
+	const o = { reasoning: 80, visible: 100 };
+	const { trace } = play("anthropic-messages", o, anthropic({ ...o, summary: "x".repeat(200) }));
+	check(measure({ ...trace, thinkingIsSummary: true }), "boundary", 100);
+});
+
+test("visible reasoning with few characters per token still counts as visible", () => {
+	const signals: TimedSignal[] = [];
+	for (let i = 1; i <= 800; i++) {
+		signals.push({ kind: "content", channel: i <= 600 ? "thinking" : "text", size: { latin: 2, cjk: 0 }, t: 500 + i * 10 });
+	}
+	check(measure({ requestAt: 0, endAt: 8500, signals, output: 800, reasoning: 600 }), "streamed", 100);
+});
+
+test("sees tool calls that have no arguments", () => {
+	const claude = { type: "content_block_start", content_block: { type: "tool_use", name: "list", input: {} } };
+	const openai = { type: "response.output_item.added", item: { type: "function_call", name: "list" } };
+	const grammar = { choices: [{ delta: { tool_calls: [{ custom: { name: "list", input: "abc" } }] } }] };
+	assert.equal(readRaw("anthropic-messages", claude)!.signals.length, 1);
+	assert.equal(readRaw("openai-responses", openai)!.signals.length, 1);
+	assert.equal(readRaw("openai-completions", grammar)!.signals.length, 2);
+	assert.equal(readUpdate("bedrock-converse-stream", { type: "toolcall_start" }).length, 1);
 });

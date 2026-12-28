@@ -116,6 +116,7 @@ export function formatTurn(s: TurnStat, avg?: Average): string {
 
 export function formatLive(state: LiveState): string | undefined {
 	if (state.phase === "waiting") return undefined;
+	if (state.phase === "stalled") return `no output for ${Math.floor(state.ms / 1000)}s`;
 	const speed = state.tps === undefined ? undefined : `~${rate(state.tps)}`;
 	if (state.phase === "output") return speed;
 	return [

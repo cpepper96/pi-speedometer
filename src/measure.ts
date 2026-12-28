@@ -26,7 +26,7 @@ export interface ResponseTrace {
 	server?: ServerTiming;
 	/** An HTTP attempt failed first, so time since the request is not the provider's speed. */
 	retried?: boolean;
-	/** Thinking text on this model is known to be a summary. */
+	/** This model only ever shows summaries of its thinking, however long they are. */
 	thinkingIsSummary?: boolean;
 }
 
@@ -53,8 +53,11 @@ export const MIN_TOKENS = 50;
 export const MIN_MS = 200;
 /** Chunks this close to the first one were already waiting when it arrived. */
 const FIRST_BURST_MS = 5;
-/** Text shorter than this share of the billed reasoning must be a summary. */
-const COMPLETE_THINKING_SHARE = 0.6;
+/**
+ * Text shorter than this share of the billed reasoning must be a summary. Low,
+ * because digits and some scripts take far fewer characters per token than prose.
+ */
+const COMPLETE_THINKING_SHARE = 0.4;
 /** Hidden reasoning this much faster than visible text means a late start signal. */
 const LATE_SIGNAL_FACTOR = 5;
 const LATE_SIGNAL_TPS = 3000;
@@ -86,7 +89,7 @@ export function splitTokens(trace: ResponseTrace): {
 	const { output, reasoning } = trace;
 
 	if (reasoning !== undefined && reasoning > 0) {
-		const shown = sum(thinking) >= reasoning * COMPLETE_THINKING_SHARE;
+		const shown = !trace.thinkingIsSummary && sum(thinking) >= reasoning * COMPLETE_THINKING_SHARE;
 		return shown
 			? { visible: output, hidden: 0, thinkingShown: true, guessed: false }
 			: { visible: Math.max(0, output - reasoning), hidden: reasoning, thinkingShown: false, guessed: false };

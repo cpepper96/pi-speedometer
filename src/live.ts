@@ -5,6 +5,8 @@ import { estimateByClass, type TokenClass } from "./text.ts";
 
 const WINDOW_MS = 2000;
 const MIN_SPAN_MS = 300;
+/** Silence longer than this is a stall, not a gap between chunks. */
+const STALL_MS = 1500;
 const BLEND = 0.5;
 const DOMINANT_SHARE = 0.7;
 
@@ -14,18 +16,21 @@ export interface Calibration {
 	factor: Record<TokenClass, number>;
 	/** Thinking text is a summary, so its length cannot give a live speed. */
 	thinkingIsSummary: boolean;
+	/** The model is known to summarize, so one long summary must not change that. */
+	readonly alwaysSummarizes: boolean;
 }
 
-export const newCalibration = (thinkingIsSummary: boolean): Calibration => ({
+export const newCalibration = (alwaysSummarizes: boolean): Calibration => ({
 	factor: { prose: 1, cjk: 1, tool: 1 },
-	thinkingIsSummary,
+	thinkingIsSummary: alwaysSummarizes,
+	alwaysSummarizes,
 });
 
 /** Corrects the estimates using the exact counts from a finished response. */
 export function learn(cal: Calibration, trace: ResponseTrace): void {
 	const { visible, thinkingShown, guessed } = splitTokens(trace);
 	const showedThinking = trace.signals.some((s) => s.kind === "content" && s.channel === "thinking");
-	if (showedThinking && trace.reasoning) cal.thinkingIsSummary = !thinkingShown;
+	if (showedThinking && trace.reasoning && !cal.alwaysSummarizes) cal.thinkingIsSummary = !thinkingShown;
 	if (guessed || visible <= 0) return;
 
 	const estimate: Record<TokenClass, number> = { prose: 0, cjk: 0, tool: 0 };
@@ -49,7 +54,8 @@ export function learn(cal: Calibration, trace: ResponseTrace): void {
 export type LiveState =
 	| { phase: "waiting" }
 	| { phase: "thinking"; ms: number; tokens?: number; tps?: number }
-	| { phase: "output"; tps?: number };
+	| { phase: "output"; tps?: number }
+	| { phase: "stalled"; ms: number };
 
 export class LiveMeter {
 	private window: { t: number; tokens: number }[] = [];
@@ -100,6 +106,8 @@ export class LiveMeter {
 			return state;
 		}
 		if (!this.started) return { phase: "waiting" };
+		const silence = now - this.window.at(-1)!.t;
+		if (silence > STALL_MS) return { phase: "stalled", ms: silence };
 		const span = this.window.at(-1)!.t - this.window[0]!.t;
 		if (span < MIN_SPAN_MS) return { phase: "output" };
 		const start = this.window[0]!.t;

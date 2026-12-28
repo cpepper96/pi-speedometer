@@ -47,6 +47,17 @@ test("learns whether thinking text is a summary", () => {
 	const cal = newCalibration(false);
 	learn(cal, play("anthropic-messages", hidden, anthropic(hidden)).trace);
 	assert.equal(cal.thinkingIsSummary, true);
-	learn(cal, play("openai-completions", hidden, completions({ ...hidden, showReasoning: true })).trace);
+	const shown = play("openai-completions", hidden, completions({ ...hidden, showReasoning: true })).trace;
+	learn(cal, shown);
 	assert.equal(cal.thinkingIsSummary, false);
+	const claude = newCalibration(true);
+	learn(claude, shown);
+	assert.equal(claude.thinkingIsSummary, true);
+});
+
+test("says so when output stalls", () => {
+	const { trace } = play("openai-completions", {}, completions());
+	const meter = new LiveMeter(newCalibration(false));
+	for (const s of trace.signals) meter.add(s);
+	assert.equal(formatLive(meter.state(trace.endAt + 30_000)), "no output for 30s");
 });
