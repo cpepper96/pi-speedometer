@@ -44,7 +44,8 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 26
+          # A bare 26 can pick an older cached release, which Pi Roam refuses.
+          node-version: 26.15.1
           cache: npm
 
       - name: Install dependencies
