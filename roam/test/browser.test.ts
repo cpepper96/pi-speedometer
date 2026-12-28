@@ -58,6 +58,9 @@ it(
 			for (const name of STYLES) {
 				await pick(name);
 				await b.settled("[data-speed-pane]");
+				await b.wait(
+					`Math.abs(Number(document.querySelector("[data-speed-reading]").dataset.speedReading) / 180 - 1) < 0.1`,
+				);
 				await shot(b, `${name}-done`);
 			}
 

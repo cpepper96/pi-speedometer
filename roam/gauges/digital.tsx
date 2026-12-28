@@ -81,7 +81,8 @@ function Digits({ reading }: { readonly reading: string }) {
 	return (
 		<g data-speed-reading={reading} transform={`translate(${CENTER} 146) scale(${scale}) skewX(-6)`}>
 			{cells.map((digit, i) => (
-				<g key={cells.length - i} transform={`translate(${left + i * step} ${-height / 2})`}>
+				// biome-ignore lint/suspicious/noArrayIndexKey: a digit is its place.
+				<g key={i} transform={`translate(${left + i * step} ${-height / 2})`}>
 					{STROKE_NAMES.map((name) => (
 						<path
 							className={styles.digitalStroke}

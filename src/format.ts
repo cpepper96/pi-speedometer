@@ -4,7 +4,6 @@ import { type Method, type Speed, tps } from "./measure.ts";
 export interface TurnStat {
 	provider: string;
 	model: string;
-	/** Upstream host behind a router such as OpenRouter. */
 	host?: string;
 	// `input` is uncached prompt tokens only, as in Pi.
 	input: number;
@@ -15,20 +14,17 @@ export interface TurnStat {
 	speed: Speed;
 	promptMs?: number;
 	queueMs?: number;
-	/** Whole turn including tool runs. Unset until the turn ends. */
 	totalMs?: number;
 }
 
 const GAUGE_CELLS = 12;
-const GAUGE_MAX_TPS = 300; // linear full scale; 25 tok/s per cell
+const GAUGE_MAX_TPS = 300;
 const RAMP = "▁▂▃▄▅▆▇█";
-// The 8 ramp glyphs stretched across the gauge width, one glyph per cell.
 const GAUGE_RAMP = Array.from(
 	{ length: GAUGE_CELLS },
 	(_, i) => RAMP[Math.floor((i * RAMP.length) / GAUGE_CELLS)],
 ).join("");
 
-/** Lit and unlit parts. Any speed above zero lights at least one cell. */
 export function gauge(speed: number): [lit: string, unlit: string] {
 	const cells =
 		!Number.isFinite(speed) || speed <= 0
@@ -44,7 +40,6 @@ const count = (n: number) => Math.round(n).toLocaleString("en-US");
 export const keyOf = (s: Pick<TurnStat, "provider" | "model" | "host">) =>
 	`${s.provider}/${s.model}${s.host ? ` @ ${s.host}` : ""}`;
 
-/** Prompt speed, only when the provider timed it. The client cannot separate it from network and queueing. */
 export function prefillTps(s: TurnStat): number {
 	return s.promptMs ? tps({ tokens: s.input + s.cacheWrite, ms: s.promptMs }) : NaN;
 }
@@ -59,7 +54,6 @@ export interface Average {
 	ttftCount: number;
 }
 
-/** Averages weighted by time, so long responses count for more than short ones. */
 export function averages(history: readonly TurnStat[]): Map<string, Average> {
 	const groups = new Map<string, Average>();
 	for (const s of history) {
@@ -87,7 +81,6 @@ export function averages(history: readonly TurnStat[]): Map<string, Average> {
 const averageRate = (a: Average | undefined) =>
 	a?.timed ? `${a.estimated ? "~" : ""}${rate(tps(a))}` : undefined;
 
-/** Speed that drives the gauge: this turn's, or the average after a reply too short to time. */
 export function shownTps(s: TurnStat, avg?: Average): number {
 	if (s.speed.method) return tps(s.speed);
 	return avg?.timed ? tps(avg) : NaN;
@@ -104,7 +97,6 @@ export function formatTurn(s: TurnStat, avg?: Average): string {
 				: "— tok/s (too short to time)",
 	];
 	if (speed.ttftMs !== undefined) parts.push(`ttft ${duration(speed.ttftMs)}`);
-	// Only worth its space when hidden thinking came before the first visible text.
 	if (speed.firstOutputMs !== undefined && (speed.ttftMs ?? 0) - speed.firstOutputMs > 50) {
 		parts.push(`first output ${speed.firstOutputEstimated ? "~" : ""}${duration(speed.firstOutputMs)}`);
 	}

@@ -1,24 +1,17 @@
-/** Live speed while a response streams. Always an estimate. */
 import type { Signal, TimedSignal } from "./signals.ts";
 import { type ResponseTrace, splitTokens } from "./measure.ts";
 import { estimateByClass, type TokenClass } from "./text.ts";
 
 const WINDOW_MS = 2000;
 const MIN_SPAN_MS = 300;
-/** Silence longer than this is a stall, not a gap between chunks. */
 const STALL_MS = 1500;
 const BLEND = 0.5;
 const DOMINANT_SHARE = 0.7;
 
-/** What earlier responses from one provider and model taught us. */
 export interface Calibration {
-	/** Multiplies the rough token estimate for each kind of text. */
 	factor: Record<TokenClass, number>;
-	/** The kinds of text whose factor was learned, not assumed. */
 	learned: Record<TokenClass, boolean>;
-	/** Thinking text is a summary, so its length cannot give a live speed. */
 	thinkingIsSummary: boolean;
-	/** The model is known to summarize, so one long summary must not change that. */
 	readonly alwaysSummarizes: boolean;
 }
 
@@ -29,15 +22,12 @@ export const newCalibration = (alwaysSummarizes: boolean): Calibration => ({
 	alwaysSummarizes,
 });
 
-// These only ever show summaries of their thinking. Other models start as "real
-// tokens" and are corrected after the first response that reports a reasoning count.
+// These only ever show summaries of their thinking.
 const alwaysSummarizes = (model: string) => /claude|gemini/i.test(model);
 
-/** What was learned about each provider and model. */
 export class Calibrations {
 	private readonly known: Map<string, Calibration>;
 
-	/** `saved`: what `entries()` gave earlier. */
 	constructor(saved: Iterable<readonly [string, Calibration]> = []) {
 		this.known = new Map(saved);
 	}
@@ -57,7 +47,6 @@ export class Calibrations {
 	}
 }
 
-/** Corrects the estimates using the exact counts from a finished response. */
 export function learn(cal: Calibration, trace: ResponseTrace): void {
 	const { visible, thinkingShown, guessed } = splitTokens(trace);
 	const showedThinking = trace.signals.some((s) => s.kind === "content" && s.channel === "thinking");
@@ -75,12 +64,10 @@ export function learn(cal: Calibration, trace: ResponseTrace): void {
 	const classes = Object.keys(estimate) as TokenClass[];
 	const total = classes.reduce((a, c) => a + estimate[c], 0);
 	const main = classes.find((c) => estimate[c] >= total * DOMINANT_SHARE);
-	// A mixed response gives one total for several unknowns, so skip it.
 	if (!main || total < 20) return;
 	const others = classes.reduce((a, c) => (c === main ? a : a + estimate[c] * cal.factor[c]), 0);
 	const factor = (visible - others) / estimate[main];
 	if (factor <= 0.2 || factor >= 5) return;
-	// The first exact count beats the general guess; later ones only refine it.
 	cal.factor[main] += (factor - cal.factor[main]) * (cal.learned[main] ? BLEND : 1);
 	cal.learned[main] = true;
 }

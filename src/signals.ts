@@ -1,34 +1,22 @@
 /**
- * Turns provider stream events into a small set of timing signals.
- *
  * Content is read from Pi's raw `provider_stream_event` for the three API
  * families below. Everything else (Google, Mistral, Bedrock, custom APIs, and
  * Pi versions before 0.99.0) uses Pi's normalized `message_update` events.
  */
 import { sizeOf, type TextSize } from "./text.ts";
 
-/**
- * - `text`, `tool`: visible output
- * - `thinking`: reasoning text, which may be the real tokens or a summary
- * - `summary`: text the provider says is a summary, so its length says nothing
- *   about how many tokens were generated
- */
 export type Channel = "text" | "tool" | "thinking" | "summary";
 
 export type Signal =
 	/** The provider opened a reasoning block. Its text may never arrive. */
 	| { kind: "open" }
 	| { kind: "content"; channel: Channel; size: TextSize }
-	/** The provider's running estimate of hidden reasoning tokens. */
 	| { kind: "hidden"; tokens: number };
 
 export type TimedSignal = Signal & { t: number };
 
-/** Timings measured by the provider. All durations are in milliseconds. */
 export interface ServerTiming {
-	/** Time spent generating output tokens. */
 	generationMs: number;
-	/** True when generationMs starts at the first token, so that token is not timed. */
 	afterFirstToken?: boolean;
 	promptMs?: number;
 	queueMs?: number;
@@ -37,11 +25,8 @@ export interface ServerTiming {
 export interface RawFacts {
 	signals: Signal[];
 	server?: ServerTiming;
-	/** Upstream host behind a router such as OpenRouter. */
 	host?: string;
-	/** Reasoning tokens, only when the provider really reported them. */
 	reasoning?: number;
-	/** Set when the provider's output count leaves reasoning out. */
 	outputExcludesReasoning?: boolean;
 }
 
@@ -64,7 +49,7 @@ const seconds = (v: unknown) => {
 	return n === undefined ? undefined : n * 1000;
 };
 
-/** Server timings from an OpenAI-style chunk. Field sources are in docs/metrics.md. */
+/** Field sources are in docs/metrics.md. */
 export function readServerTiming(chunk: Obj): ServerTiming | undefined {
 	const usage = obj(chunk.usage);
 
@@ -83,7 +68,6 @@ export function readServerTiming(chunk: Obj): ServerTiming | undefined {
 		return { generationMs: vllmMs, afterFirstToken: true, queueMs: num(vllm.queue_time_ms) };
 	}
 
-	// llama.cpp server.
 	const llama = obj(chunk.timings);
 	const llamaMs = num(llama?.predicted_ms);
 	if (llama && llamaMs) return { generationMs: llamaMs, promptMs: num(llama.prompt_ms) };
@@ -149,7 +133,6 @@ function readResponses(event: Obj): RawFacts {
 		case "response.output_item.added": {
 			const item = obj(event.item);
 			if (item?.type === "reasoning") signals.push({ kind: "open" });
-			// The name counts as output, so a call with no arguments is still seen.
 			if (item?.type === "function_call" || item?.type === "custom_tool_call") {
 				signals.push(...content("tool", item.name));
 			}
@@ -179,7 +162,6 @@ function readAnthropic(event: Obj): RawFacts {
 	if (event.type === "content_block_start") {
 		const block = obj(event.content_block);
 		if (block?.type === "thinking" || block?.type === "redacted_thinking") signals.push({ kind: "open" });
-		// The name counts as output, so a call with no arguments is still seen.
 		if (block?.type === "tool_use") signals.push(...content("tool", block.name));
 	} else if (event.type === "content_block_delta") {
 		const delta = obj(event.delta) ?? {};
@@ -203,7 +185,6 @@ const RAW_READERS: Record<string, (data: Obj) => RawFacts> = {
 	"anthropic-messages": readAnthropic,
 };
 
-/** Returns undefined when this API's content has to come from `message_update`. */
 export function readRaw(api: string, data: unknown): RawFacts | undefined {
 	const event = obj(data);
 	return event ? RAW_READERS[api]?.(event) : undefined;
@@ -222,13 +203,11 @@ const SIGNALS_THINKING_START = new Set([
 	"google-interactions",
 ]);
 
-/** Signals from Pi's normalized `message_update` events. */
 export function readUpdate(api: string, event: { type: string; delta?: unknown }): Signal[] {
 	switch (event.type) {
 		case "thinking_start":
 			return SIGNALS_THINKING_START.has(api) ? [{ kind: "open" }] : [];
 		case "toolcall_start":
-			// Stands in for the tool's name, so a call with no arguments is still seen.
 			return [{ kind: "content", channel: "tool", size: { latin: 4, cjk: 0 } }];
 		case "thinking_delta":
 			return content("thinking", event.delta);

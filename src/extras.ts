@@ -1,8 +1,3 @@
-/**
- * Small request changes that get better speed data. On by default, documented
- * in the README, and turned off with `/speed extras off`. None of them touch
- * the prompt, messages or tools.
- */
 import type { ServerTiming } from "./signals.ts";
 
 export const THINKING_TOKEN_COUNT_BETA = "thinking-token-count-2026-05-13";
@@ -17,7 +12,6 @@ export function supportsExtras(piVersion: string | undefined): boolean {
 	return major !== 1 ? major > 1 : minor !== 6 ? minor > 6 : patch >= 1;
 }
 
-/** Whether a provider's error blames a setting that `addExtras` added. */
 export const blamesExtras = (error: string | undefined) =>
 	/thinking-token-count|anthropic-beta|perf_metrics/i.test(error ?? "");
 
@@ -37,9 +31,8 @@ const isHost = (url: string | undefined, host: string) => {
 };
 
 /**
- * Returns the payload to send, or undefined to leave the request alone. Only
- * applies to the provider's own endpoint, because a proxy may reject settings
- * it does not know.
+ * Only applies to the provider's own endpoint, because a proxy may reject
+ * settings it does not know.
  */
 export function addExtras(model: ModelInfo, payload: unknown): Record<string, unknown> | undefined {
 	if (!payload || typeof payload !== "object") return undefined;
@@ -69,7 +62,6 @@ export const canLookUp = (model: ModelInfo, responseId: string | undefined): res
 	isHost(model.baseUrl, "openrouter.ai") && !!responseId?.startsWith("gen-");
 
 /**
- * Asks OpenRouter which host served a response and how long generation took.
  * The record can lag the response, so a miss is retried a few times.
  */
 export async function lookUpGeneration(
@@ -107,7 +99,6 @@ export async function lookUpGeneration(
 			await res.body?.cancel();
 			if (res.status !== 404 && res.status !== 429 && res.status < 500) return undefined;
 		} catch {
-			// Network trouble or a timeout. The client's own measurement still stands.
 		}
 	}
 	return undefined;
