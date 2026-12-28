@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatLive } from "../src/format.ts";
-import { LiveMeter, learn, newCalibration } from "../src/live.ts";
+import { Calibrations, LiveMeter, learn, newCalibration } from "../src/live.ts";
 import { anthropic, completions, play, responses } from "./streams.ts";
 
 const close = (actual: number | undefined, expected: number, share: number) =>
@@ -60,4 +60,20 @@ test("says so when output stalls", () => {
 	const meter = new LiveMeter(newCalibration(false));
 	for (const s of trace.signals) meter.add(s);
 	assert.equal(formatLive(meter.state(trace.endAt + 30_000)), "no output for 30s");
+});
+
+test("takes a model's first exact count whole and keeps it", () => {
+	const text = "x".repeat(400); // 100 tokens by the general guess
+	const trace = {
+		requestAt: 0,
+		endAt: 1000,
+		signals: [{ kind: "content" as const, channel: "text" as const, size: { latin: text.length, cjk: 0 }, t: 100 }],
+		output: 150,
+	};
+	const first = new Calibrations();
+	learn(first.of("p", "m"), trace);
+	const kept = new Calibrations(JSON.parse(JSON.stringify(first.entries())));
+	close(kept.of("p", "m").factor.prose, 1.5, 0.001);
+	learn(kept.of("p", "m"), { ...trace, output: 170 });
+	close(kept.of("p", "m").factor.prose, 1.6, 0.001);
 });

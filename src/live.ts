@@ -14,6 +14,8 @@ const DOMINANT_SHARE = 0.7;
 export interface Calibration {
 	/** Multiplies the rough token estimate for each kind of text. */
 	factor: Record<TokenClass, number>;
+	/** The kinds of text whose factor was learned, not assumed. */
+	learned: Record<TokenClass, boolean>;
 	/** Thinking text is a summary, so its length cannot give a live speed. */
 	thinkingIsSummary: boolean;
 	/** The model is known to summarize, so one long summary must not change that. */
@@ -22,9 +24,38 @@ export interface Calibration {
 
 export const newCalibration = (alwaysSummarizes: boolean): Calibration => ({
 	factor: { prose: 1, cjk: 1, tool: 1 },
+	learned: { prose: false, cjk: false, tool: false },
 	thinkingIsSummary: alwaysSummarizes,
 	alwaysSummarizes,
 });
+
+// These only ever show summaries of their thinking. Other models start as "real
+// tokens" and are corrected after the first response that reports a reasoning count.
+const alwaysSummarizes = (model: string) => /claude|gemini/i.test(model);
+
+/** What was learned about each provider and model. */
+export class Calibrations {
+	private readonly known: Map<string, Calibration>;
+
+	/** `saved`: what `entries()` gave earlier. */
+	constructor(saved: Iterable<readonly [string, Calibration]> = []) {
+		this.known = new Map(saved);
+	}
+
+	entries(): [string, Calibration][] {
+		return [...this.known];
+	}
+
+	of(provider: string, model: string): Calibration {
+		const key = `${provider}/${model}`;
+		let cal = this.known.get(key);
+		if (!cal) {
+			cal = newCalibration(alwaysSummarizes(model));
+			this.known.set(key, cal);
+		}
+		return cal;
+	}
+}
 
 /** Corrects the estimates using the exact counts from a finished response. */
 export function learn(cal: Calibration, trace: ResponseTrace): void {
@@ -48,7 +79,10 @@ export function learn(cal: Calibration, trace: ResponseTrace): void {
 	if (!main || total < 20) return;
 	const others = classes.reduce((a, c) => (c === main ? a : a + estimate[c] * cal.factor[c]), 0);
 	const factor = (visible - others) / estimate[main];
-	if (factor > 0.2 && factor < 5) cal.factor[main] += (factor - cal.factor[main]) * BLEND;
+	if (factor <= 0.2 || factor >= 5) return;
+	// The first exact count beats the general guess; later ones only refine it.
+	cal.factor[main] += (factor - cal.factor[main]) * (cal.learned[main] ? BLEND : 1);
+	cal.learned[main] = true;
 }
 
 export type LiveState =
@@ -64,6 +98,11 @@ export class LiveMeter {
 	private lastHiddenAt = 0;
 	private started = false;
 	private readonly cal: Calibration;
+	/** Time spent on visible output before `outputSince`, thinking left out. */
+	private outputMs = 0;
+	private outputSince: number | undefined;
+	private lastOutputAt = 0;
+	private outputTokens = 0;
 
 	constructor(cal: Calibration) {
 		this.cal = cal;
@@ -91,6 +130,9 @@ export class LiveMeter {
 		for (const [cls, n] of Object.entries(estimateByClass(signal.size, signal.channel === "tool"))) {
 			tokens += n * this.cal.factor[cls as TokenClass];
 		}
+		if (this.outputSince === undefined) this.outputSince = t;
+		else this.outputTokens += tokens;
+		this.lastOutputAt = t;
 		this.window.push({ t, tokens });
 		while (this.window[0]!.t < t - WINDOW_MS) this.window.shift();
 	}
@@ -115,6 +157,12 @@ export class LiveMeter {
 		return { phase: "output", tps: tokens / (span / 1000) };
 	}
 
+	/** Visible output so far, first chunks left out, and the time it took. */
+	progress(): { tokens: number; ms: number } {
+		const running = this.outputSince === undefined ? 0 : this.lastOutputAt - this.outputSince;
+		return { tokens: this.outputTokens, ms: this.outputMs + running };
+	}
+
 	private isUncountable(signal: Signal & { kind: "content" }): boolean {
 		return signal.channel === "summary" || (signal.channel === "thinking" && this.cal.thinkingIsSummary);
 	}
@@ -123,6 +171,8 @@ export class LiveMeter {
 		if (this.thinkingSince !== undefined) return;
 		this.started = true;
 		this.thinkingSince = t;
+		if (this.outputSince !== undefined) this.outputMs += this.lastOutputAt - this.outputSince;
+		this.outputSince = undefined;
 		this.hiddenTokens = 0;
 		this.window = [];
 	}

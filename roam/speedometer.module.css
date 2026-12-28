@@ -1,0 +1,425 @@
+/* Elanor's tokens, but for the accent and the dial, which keeps its black face in both themes as a car's does. */
+.pane,
+.chip {
+	--speed-accent: light-dark(#1b7f6b, #4fd1b0);
+	--speed-tick: 250ms linear;
+}
+
+.pane {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 0;
+	min-inline-size: 0;
+	overflow-y: auto;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.pane > * {
+	flex: none;
+}
+
+@media (max-width: 48rem) {
+	.pane {
+		padding-inline: var(--semantic-dimension-space-gap-medium);
+		padding-block-start: var(--semantic-dimension-space-gap-medium);
+	}
+}
+
+.stage {
+	inline-size: 100%;
+	max-inline-size: 26rem;
+	margin-inline: auto;
+}
+
+.note {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.heading {
+	margin: 0 0 0.25rem;
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+}
+
+/* Under the gauge */
+.caption {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.125rem;
+	text-align: center;
+}
+
+.caption > span {
+	color: var(--semantic-color-text-secondary);
+}
+
+.figures {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0.25rem 1.5rem;
+	margin: 0.5rem 0 0;
+}
+
+.figures dt {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.figures dd {
+	margin: 0;
+}
+
+.figures small {
+	color: var(--semantic-color-text-secondary);
+}
+
+.laps {
+	inline-size: 100%;
+	border-collapse: collapse;
+}
+
+.laps th,
+.laps td {
+	padding: 0.25rem 0.5rem 0.25rem 0;
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+
+.laps th {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.laps :is(th, td):last-child {
+	padding-inline-end: 0;
+	text-align: end;
+	white-space: nowrap;
+}
+
+.extras {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.25rem 1rem;
+}
+
+.extras > :first-child {
+	flex: 1 1 14rem;
+}
+
+/* Dial */
+.dial {
+	display: block;
+	inline-size: 100%;
+	max-inline-size: 21rem;
+	margin-inline: auto;
+}
+
+.dialRim {
+	fill: #55585c;
+}
+
+.dialFace {
+	fill: #15171a;
+}
+
+.dialTrack,
+.dialLit {
+	fill: none;
+	stroke-width: 5;
+}
+
+.dialTrack {
+	stroke: #2c3035;
+}
+
+.dialLit {
+	stroke: #4fd1b0;
+	stroke-dasharray: 1;
+	transition: stroke-dashoffset var(--speed-tick);
+}
+
+.dialMajor {
+	stroke: #f1f2f3;
+	stroke-width: 2.5;
+}
+
+.dialMinor {
+	stroke: #8c9197;
+	stroke-width: 1;
+}
+
+.dial text {
+	text-anchor: middle;
+}
+
+.dialNumber {
+	fill: #d9dbdd;
+	font:
+		500 13px system-ui,
+		sans-serif;
+}
+
+.dialReading {
+	fill: #ffffff;
+	font:
+		600 30px system-ui,
+		sans-serif;
+	font-variant-numeric: tabular-nums;
+}
+
+.dialUnit {
+	fill: #a5aab0;
+	font:
+		12px system-ui,
+		sans-serif;
+}
+
+.dialBest {
+	fill: #ffffff;
+}
+
+.dialAverage {
+	fill: #8c9197;
+}
+
+.needle {
+	fill: #ff5a3c;
+	transform-origin: 150px 150px;
+	transition: transform var(--speed-tick);
+}
+
+.dialHub {
+	fill: #2c3035;
+	stroke: #55585c;
+	stroke-width: 2;
+}
+
+.lamp {
+	fill: #474c52;
+	font:
+		600 11px system-ui,
+		sans-serif;
+}
+
+.lamp[data-on] {
+	fill: #ffc24d;
+}
+
+.lamp[data-on][data-warn] {
+	fill: #ff7a62;
+}
+
+/* Bars */
+.barsReading {
+	margin-block-end: 0.75rem;
+	color: var(--semantic-color-text-secondary);
+	text-align: center;
+}
+
+.barsReading strong {
+	color: var(--semantic-color-text-primary);
+	font-size: 2rem;
+	font-weight: 600;
+}
+
+.barsPlot {
+	position: relative;
+	display: flex;
+	gap: 3px;
+	block-size: 11.2rem;
+}
+
+.bar {
+	flex: 1 1 0;
+	/* Fourteen segments. */
+	mask: repeating-linear-gradient(
+		to top,
+		#000 0 calc(100% / 14 - 3px),
+		transparent calc(100% / 14 - 3px) calc(100% / 14)
+	);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.bar > span {
+	display: block;
+	block-size: 100%;
+	background: var(--speed-accent);
+	transform-origin: bottom;
+	transition: transform 120ms ease-out;
+}
+
+.barsPlot[data-phase="stalled"] .bar > span,
+.barsPlot[data-phase="thinking"] .bar > span {
+	opacity: 0.55;
+}
+
+.barsAverage {
+	position: absolute;
+	inset-inline: 0;
+	border-block-start: 1px dashed var(--semantic-color-text-secondary);
+}
+
+.barsAverage > span {
+	position: absolute;
+	inset-inline-start: 0;
+	inset-block-end: 2px;
+	padding-inline: 0.25rem;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* Race */
+.road {
+	display: flex;
+	flex-direction: column;
+	gap: 0.625rem;
+}
+
+.laneText {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	margin-block-end: 0.25rem;
+}
+
+.laneText > :nth-child(2) {
+	flex: 1;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.asphalt {
+	position: relative;
+	overflow: hidden;
+	block-size: 3.25rem;
+	border-radius: 0.375rem;
+	background:
+		repeating-linear-gradient(90deg, #777c82 0 24px, transparent 24px 60px) 0 100% / 60px 2px repeat-x #26292d;
+	background-position-x: var(--speed-road);
+	transition: background-position-x var(--speed-tick);
+}
+
+.carPlace {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	transition: transform var(--speed-tick);
+}
+
+.car {
+	inline-size: 4rem;
+	overflow: visible;
+}
+
+.wheel {
+	fill: #0c0d0e;
+}
+
+.body {
+	fill: #4fd1b0;
+}
+
+.glass {
+	fill: #15332c;
+}
+
+.beam {
+	fill: #ffe9a8;
+	opacity: 0;
+}
+
+.lane[data-ghost] .body {
+	fill: rgb(255 255 255 / 12%);
+	stroke: #d9dbdd;
+	stroke-width: 1.25;
+	stroke-dasharray: 3 2;
+}
+
+.lane[data-ghost] :is(.wheel, .glass) {
+	fill: rgb(255 255 255 / 20%);
+}
+
+.road[data-tunnel] .asphalt {
+	background-color: #0c0d0e;
+}
+
+.road[data-tunnel] .lane:not([data-ghost]) .beam {
+	opacity: 0.35;
+}
+
+.road[data-tunnel] .lane[data-ghost] .carPlace {
+	opacity: 0.25;
+}
+
+/* Under the composer */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	padding: 0.25rem 0.5rem;
+	border: 0;
+	border-radius: 0.375rem;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+
+.chip:enabled:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.chip:disabled {
+	cursor: default;
+}
+
+.mini {
+	inline-size: 1.625rem;
+	block-size: 1rem;
+	fill: var(--speed-accent);
+}
+
+.miniGhost {
+	fill: var(--semantic-color-icon-secondary);
+	opacity: 0.6;
+}
+
+.miniLine,
+.miniNeedle {
+	fill: none;
+	stroke: var(--semantic-color-icon-secondary);
+	stroke-width: 1.5;
+	stroke-linecap: round;
+}
+
+.miniNeedle {
+	stroke: var(--speed-accent);
+	stroke-width: 2;
+	transform-origin: 13px 14px;
+	transition: transform var(--speed-tick);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pane *,
+	.chip * {
+		transition: none;
+	}
+
+	.asphalt {
+		background-position-x: 0;
+	}
+}

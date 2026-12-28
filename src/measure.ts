@@ -8,7 +8,7 @@
  * - estimated: reasoning was hidden with no usable start signal, so the visible
  *              part's speed stands in for the whole response
  */
-import type { ServerTiming, TimedSignal } from "./signals.ts";
+import type { RawFacts, ServerTiming, TimedSignal } from "./signals.ts";
 import { estimateTokens } from "./text.ts";
 
 export type Method = "server" | "streamed" | "boundary" | "estimated";
@@ -73,6 +73,16 @@ function firstBurstShare(arrivals: readonly ContentSignal[]): number {
 	if (!total) return 1;
 	const cutoff = arrivals[0]!.t + FIRST_BURST_MS;
 	return sum(arrivals.filter((s) => s.t <= cutoff)) / total;
+}
+
+/** The billed output, reasoning included, and how much of it was reasoning. */
+export function billedTokens(
+	usage: { output: number; reasoning?: number },
+	facts: Pick<RawFacts, "reasoning" | "outputExcludesReasoning">,
+): { output: number; reasoning?: number } {
+	// Pi reports a missing reasoning count as 0 on some APIs, so only a raw 0 is trusted.
+	const reasoning = facts.reasoning ?? (usage.reasoning || undefined);
+	return { output: usage.output + (facts.outputExcludesReasoning ? (reasoning ?? 0) : 0), reasoning };
 }
 
 /** Splits billed tokens into those whose text was streamed and those that were hidden. */
