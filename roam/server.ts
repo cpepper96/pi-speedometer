@@ -1,4 +1,3 @@
-// On the server: the owner's switch, kept in the same file the pi extension's `/speed extras` writes.
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
 import { loadExtras, saveExtras } from "../src/settings.ts";

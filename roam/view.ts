@@ -1,4 +1,3 @@
-// Turns a reading into what every gauge draws. Pure, so it is tested without a page.
 import type { Lap, Live, Reading } from "./contract.ts";
 
 export interface GaugeView {
@@ -8,12 +7,9 @@ export interface GaugeView {
 	readonly model: string;
 	readonly tps: number | null;
 	readonly estimated: boolean;
-	/** The end of the scale. */
 	readonly max: number;
-	/** Earlier responses of the same model; `null` without any. */
 	readonly best: number | null;
 	readonly average: number | null;
-	/** This response's tokens so far, or all of them once it is done. */
 	readonly tokens: number;
 	readonly lap: Lap | undefined;
 }
@@ -23,11 +19,9 @@ export const lapTps = ({ speed }: Lap): number | null =>
 
 const SCALES = [50, 100, 200, 300, 500, 1000, 2000, 3000, 5000, 10_000];
 
-/** The smallest scale with a little room above `top`. */
 export const scaleFor = (top: number): number =>
 	SCALES.find((end) => top <= end * 0.95) ?? Math.ceil(top / 10_000) * 10_000;
 
-/** `undefined` before the first response. */
 export function viewOf({ live, laps }: Reading): GaugeView | undefined {
 	const lap = live === null ? laps.at(-1) : undefined;
 	const now = live ?? lap;

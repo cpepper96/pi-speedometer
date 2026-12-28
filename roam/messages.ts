@@ -1,4 +1,3 @@
-// The plugin's texts people read.
 import { speedPlugin } from "./plugin.ts";
 
 export const messages = speedPlugin.messages({

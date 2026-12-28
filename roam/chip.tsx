@@ -1,4 +1,3 @@
-// The line under a session's composer: a small gauge and the speed. A press opens the pane.
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";

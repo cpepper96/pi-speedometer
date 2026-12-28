@@ -1,4 +1,3 @@
-// Vintage: a cream face in a chrome ring, serif numbers, jewel lamps, and an odometer that rolls with the tokens.
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useId } from "react";
 import { messages } from "../messages.ts";
@@ -70,7 +69,6 @@ export function Vintage({ view }: { readonly view: GaugeView }) {
 	);
 }
 
-/** The response's tokens on number wheels, each rolling to its digit. */
 function Odometer({ tokens }: { readonly tokens: number }) {
 	const clip = useId();
 	const { width, height, top } = WHEEL;

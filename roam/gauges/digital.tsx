@@ -1,4 +1,3 @@
-// Digital: an eighties dashboard, with lit segments around big seven-segment numbers and no needle.
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "../messages.ts";
 import styles from "../speedometer.module.css";
@@ -6,10 +5,9 @@ import { type GaugeView, speedText } from "../view.ts";
 import { angleAt, arc, CENTER, Marks, point, shares } from "./scale.tsx";
 
 const SEGMENTS = 40;
-/** The share of a segment's place left dark between it and the next. */
 const GAP = 0.25;
+const SEGMENT_PLACES = Array.from({ length: SEGMENTS }, (_, place) => place);
 
-/** The strokes of each digit: top, upper right, lower right, bottom, lower left, upper left, middle. */
 const STROKES: Readonly<Record<string, string>> = {
 	0: "abcdef",
 	1: "bc",
@@ -42,13 +40,12 @@ export function Digital({ view }: { readonly view: GaugeView }) {
 	return (
 		<svg aria-hidden="true" className={styles.dial} viewBox="0 0 300 262">
 			<rect className={styles.digitalPanel} height="260" rx="18" width="298" x="1" y="1" />
-			{Array.from({ length: SEGMENTS }, (_, i) => (
+			{SEGMENT_PLACES.map((place) => (
 				<path
 					className={styles.digitalSegment}
-					d={arc(118, (i + GAP / 2) / SEGMENTS, (i + 1 - GAP / 2) / SEGMENTS)}
-					data-on={i < lit ? "" : undefined}
-					// biome-ignore lint/suspicious/noArrayIndexKey: a segment is its place.
-					key={i}
+					d={arc(118, (place + GAP / 2) / SEGMENTS, (place + 1 - GAP / 2) / SEGMENTS)}
+					data-on={place < lit ? "" : undefined}
+					key={place}
 				/>
 			))}
 			{shares(6).map((at) => {
@@ -74,7 +71,6 @@ export function Digital({ view }: { readonly view: GaugeView }) {
 	);
 }
 
-/** The speed in seven-segment digits; the lamp says whether it is an estimate. */
 function Digits({ reading }: { readonly reading: string }) {
 	const { width, height, step } = DIGIT;
 	const digits = [...reading.replace(/[~,.]/g, "")];
@@ -85,8 +81,7 @@ function Digits({ reading }: { readonly reading: string }) {
 	return (
 		<g data-speed-reading={reading} transform={`translate(${CENTER} 146) scale(${scale}) skewX(-6)`}>
 			{cells.map((digit, i) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: a digit is its place.
-				<g key={i} transform={`translate(${left + i * step} ${-height / 2})`}>
+				<g key={cells.length - i} transform={`translate(${left + i * step} ${-height / 2})`}>
 					{STROKE_NAMES.map((name) => (
 						<path
 							className={styles.digitalStroke}

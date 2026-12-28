@@ -1,4 +1,3 @@
-// Sport: a black face, a lit arc and a red needle, like a modern car's.
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "../messages.ts";
 import styles from "../speedometer.module.css";

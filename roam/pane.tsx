@@ -1,4 +1,3 @@
-// The pane beside a conversation: the gauge, its style, and the figures behind it.
 import { Button, SegmentedControl, Text } from "@earendil-works/elanor-react";
 import { ErrorLine, NotAvailable, useAction, useHeld, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -78,7 +77,6 @@ function Shown({ reading }: { readonly reading: Reading }) {
 	);
 }
 
-/** Whose speed it is, what is going on or how it was measured, and the times. */
 function Caption({ view }: { readonly view: GaugeView }) {
 	const { t } = useMessages(messages);
 	const { lap, phase, phaseMs } = view;
@@ -167,7 +165,6 @@ function Laps({ laps }: { readonly laps: readonly Lap[] }) {
 	);
 }
 
-/** The owner's switch for the small request changes that get better data. */
 function Extras() {
 	const { t } = useMessages(messages);
 	const me = useMe();

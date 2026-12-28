@@ -1,5 +1,3 @@
-// Lets the plugin see each response as the provider streams it.
-//
 // Pi Roam has no hook for this yet: its hooks see a request before it goes out and the finished answer, and the
 // partial answer it publishes is throttled. So this wraps `streamSimple` on the session's model providers, which
 // already takes the callbacks needed (`onPayload`, `onResponse`, `onProviderStreamEvent`), and passes everything else
@@ -10,19 +8,13 @@ type Provider = ReturnType<Models["getProviders"]>[number];
 type StreamSimple = Provider["streamSimple"];
 type SentModel = Parameters<StreamSimple>[0];
 
-/** Told what happens to one request. */
 export interface Watcher {
-	/** The request is about to go out. Answers the payload to send instead, or `undefined` to leave it alone. */
 	payload(payload: unknown, model: SentModel): unknown;
-	/** The provider answered, or refused, an attempt. */
 	response(status: number): void;
-	/** An event as the provider sent it. */
 	raw(data: unknown, model: SentModel): void;
-	/** The same response in Pi's own events, ending in `done` or `error`. */
 	event(event: AssistantMessageEvent): void;
 }
 
-/** Observing must never break a request. */
 function quietly<T>(work: () => T): T | undefined {
 	try {
 		return work();
@@ -32,7 +24,6 @@ function quietly<T>(work: () => T): T | undefined {
 }
 
 export class Tap<Key> {
-	/** The last message of each request about to be made, which its stream call is recognized by. */
 	readonly #expected = new WeakMap<object, Key>();
 	readonly #watch: (key: Key, model: SentModel) => Watcher;
 	#undo: (() => void)[] = [];
@@ -42,7 +33,6 @@ export class Tap<Key> {
 		this.#watch = watch;
 	}
 
-	/** Watches the next request of `messages` made through `models`. */
 	expect(models: Models, messages: readonly Message[], key: Key): void {
 		const last = messages.at(-1);
 		if (last === undefined) return;
@@ -50,7 +40,6 @@ export class Tap<Key> {
 		this.#expected.set(last, key);
 	}
 
-	/** Puts every provider back as it was. */
 	close(): void {
 		for (const undo of this.#undo) undo();
 		this.#undo = [];
@@ -94,7 +83,6 @@ export class Tap<Key> {
 		};
 		provider.streamSimple = wrapper;
 		this.#undo.push(() => {
-			// Someone may have wrapped it again since; then this one stays, watching nothing.
 			if (provider.streamSimple === wrapper) provider.streamSimple = original;
 		});
 	}

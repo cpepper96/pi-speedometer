@@ -1,4 +1,3 @@
-// On each session's worker: watches the model requests of its conversations and serves their speeds to the page.
 import { readFileSync, writeFileSync } from "node:fs";
 // machine-paths: this worker's own data folder, on the server's machine (never a machine's path).
 import { join } from "node:path";
@@ -32,7 +31,6 @@ import { Tap } from "./tap.ts";
 
 type Readings = Readonly<Record<string, Reading>>;
 
-/** Every conversation's reading, from the meters to the page. */
 const AllReadings = speedPlugin.registry<Readings, Readings>("readings", { version: 1 });
 
 const PerClass = <T extends Schema>(of: T) => obj({ prose: of, cjk: of, tool: of });
@@ -99,9 +97,7 @@ export default defineFacet((host) => {
 			};
 			try {
 				writeFileSync(join(dir, SAVED_FILE), JSON.stringify(state));
-			} catch {
-				// The history is a convenience; the live reading goes on without it.
-			}
+			} catch {}
 		};
 		const meterOf = (key: ConversationKey) => {
 			let meter = meters.get(key);

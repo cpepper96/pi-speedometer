@@ -1,4 +1,3 @@
-// Measures one conversation's responses with the same code as the pi extension and keeps what the page shows.
 import type { AssistantMessage, AssistantMessageEvent } from "@earendil-works/pi-roam/v1/worker";
 import { addExtras, blamesExtras } from "../src/extras.ts";
 import { type Calibrations, LiveMeter, learn } from "../src/live.ts";
@@ -7,12 +6,9 @@ import { type RawFacts, readRaw, readUpdate, type Signal, type TimedSignal } fro
 import { EMPTY, LAPS_MAX, type Lap, type Live, type Reading, TICK_MS } from "./contract.ts";
 import type { Watcher } from "./tap.ts";
 
-/** What the conversations of a session share. */
 export interface MeterHost {
 	readonly calibrations: Calibrations;
-	/** The provider's name as people know it. */
 	providerName(id: string): string;
-	/** Whether requests may be changed to get better data. */
 	extras(): boolean;
 	refuseExtras(): void;
 	publish(reading: Reading): void;
@@ -42,7 +38,6 @@ export class ConversationMeter {
 				if (this.#current === response) this.#set({ live });
 			},
 			done: (lap, extrasRefused) => {
-				// A newer request took over.
 				if (this.#current !== response) return;
 				this.#current = undefined;
 				const { laps } = this.#reading;
@@ -78,7 +73,6 @@ interface Told {
 const orNull = (n: number | undefined): number | null => (n !== undefined && Number.isFinite(n) ? n : null);
 const rounded = (n: number) => Math.round(n * 10) / 10;
 
-/** One request and the response to it. */
 class ResponseMeter implements Watcher {
 	readonly #host: MeterHost;
 	readonly #model: SentModel;
@@ -141,7 +135,6 @@ class ResponseMeter implements Watcher {
 	event(event: AssistantMessageEvent): void {
 		if (event.type === "done") this.#finish(event.message);
 		else if (event.type === "error") this.#finish(event.error);
-		// Providers whose raw events are read above would count twice.
 		else if (!this.#rawContent) this.#add(readUpdate(this.#model.api, event));
 	}
 
@@ -175,7 +168,6 @@ class ResponseMeter implements Watcher {
 		const failed = !["stop", "length", "toolUse"].includes(message.stopReason);
 		const refused = failed && this.#extrasAdded && blamesExtras(message.errorMessage);
 		if (refused) this.#host.refuseExtras();
-		// Partial counts would mislead, so a failed response is no result.
 		if (failed || !message.usage.output || this.#signals.length === 0) {
 			this.#told.done(undefined, refused);
 			return;

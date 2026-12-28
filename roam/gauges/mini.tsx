@@ -1,4 +1,3 @@
-// The gauge small enough for the line under the composer.
 import styles from "../speedometer.module.css";
 import type { GaugeView } from "../view.ts";
 

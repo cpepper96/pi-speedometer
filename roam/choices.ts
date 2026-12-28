@@ -1,4 +1,3 @@
-// The style of speedometer a person picked, kept in their browser for every session.
 import { oneOf } from "@earendil-works/pi-roam/v1";
 import { plugin, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 

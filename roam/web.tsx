@@ -1,4 +1,3 @@
-// On the page: the speedometer beside a conversation, and one line of it under the composer.
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { BoltIcon, type Command, command, useCommand } from "@earendil-works/pi-roam/v1/web";
 import {
