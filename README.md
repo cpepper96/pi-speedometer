@@ -61,9 +61,9 @@ Works best on pi 1.6.1 or later. Older versions show no live thinking counts, an
 
 ## Pi Roam plugin
 
-The same package is a [Pi Roam](https://pi.dev) plugin with a live gauge beside each session. Pick a style: Sport, Vintage or Digital.
+The same package is a [Pi Roam](https://pi.dev) plugin with a live gauge beside each session.
 
-![Three speedometers: Sport, Vintage and Digital](docs/roam-gauges.png)
+![The gauge while writing, while thinking, and when done](docs/roam-gauge.png)
 
 ```bash
 pi-roam plugin install npm:pi-speedometer
@@ -99,7 +99,7 @@ npm run check:roam       # lint, and Pi Roam's own plugin check
 npm run test:roam        # a real Pi Roam server with a fake provider of known speed
 ```
 
-Set `CHROMIUM_BIN` to a Chrome or Chromium to also test the styles in a browser, and `SPEED_SHOTS` to a folder to keep the screenshots.
+Set `CHROMIUM_BIN` to a Chrome or Chromium to also test the gauge in a browser, and `SPEED_SHOTS` to a folder to keep the screenshots.
 
 ### Try it in real pi
 

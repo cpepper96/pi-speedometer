@@ -3,13 +3,12 @@
 ## Sub-features
 
 - A small speed readout in the session, which opens the gauge pane.
-- Three styles: sport, vintage, digital.
-- Live needle, thinking and stalled states, and the session's earlier replies.
+- Live speed, thinking and stalled states, and the session's earlier replies.
 
 ## How to get to it (user POV)
 
 Install the plugin in Pi Roam, open a session, send a message, and select the
-speed readout. Pick a style at the top of the pane.
+speed readout.
 
 ## Driving it with the plugin's browser test
 
@@ -23,7 +22,7 @@ CHROMIUM_BIN=<path to Chrome or Chromium> SPEED_SHOTS=/tmp/speed-shots npm run t
 ```
 
 Look at the pictures in `SPEED_SHOTS`: the test proves the finished reading and
-that the pane fits a phone, not that a gauge looks right.
+that the pane fits a phone, not that the gauge looks right.
 
 ## Gotchas
 

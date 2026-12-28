@@ -4,10 +4,6 @@ export const messages = speedPlugin.messages({
 	en: {
 		title: "Speedometer",
 		commandShow: "Show speedometer",
-		style: "Style",
-		sport: "Sport",
-		vintage: "Vintage",
-		digital: "Digital",
 		unit: "tok/s",
 		speedIs: (speed: string) => `${speed} tokens per second`,
 		speedUnknown: "No speed to show",
@@ -16,7 +12,6 @@ export const messages = speedPlugin.messages({
 		output: "Writing",
 		stalled: (time: string) => `Nothing received for ${time}`,
 		nothing: "Send a message and the gauge will follow the answer.",
-		odometer: "tokens",
 		tokensSoFar: (tokens: string) => `${tokens} tokens`,
 		lampThinking: "Think",
 		lampStalled: "Stall",

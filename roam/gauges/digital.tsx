@@ -2,10 +2,11 @@ import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "../messages.ts";
 import styles from "../speedometer.module.css";
 import { type GaugeView, speedText } from "../view.ts";
-import { angleAt, arc, CENTER, Marks, point, shares } from "./scale.tsx";
+import { angleAt, arc, CENTER, point, shares } from "./scale.ts";
 
 const SEGMENTS = 40;
 const GAP = 0.25;
+const MARK_RADIUS = 128;
 const SEGMENT_PLACES = Array.from({ length: SEGMENTS }, (_, place) => place);
 
 const STROKES: Readonly<Record<string, string>> = {
@@ -56,7 +57,7 @@ export function Digital({ view }: { readonly view: GaugeView }) {
 					</text>
 				);
 			})}
-			<Marks averageClass={styles.digitalAverage} bestClass={styles.digitalBest} radius={128} view={view} />
+			<Marks view={view} />
 			<Digits reading={speedText(tps, estimated)} />
 			<text className={styles.digitalUnit} x={CENTER} y="196">
 				{t("unit")}
@@ -68,6 +69,23 @@ export function Digital({ view }: { readonly view: GaugeView }) {
 			<Lamp label={t("lampStalled")} on={phase === "stalled"} warn x={150} />
 			<Lamp label={t("lampEstimate")} on={tps !== null && estimated} x={200} />
 		</svg>
+	);
+}
+
+function Marks({ view: { average, best, max } }: { readonly view: GaugeView }) {
+	const { t } = useMessages(messages);
+	const mark = (tps: number | null, label: string, className: string | undefined) =>
+		tps === null ? null : (
+			<g transform={`rotate(${angleAt(tps / max)} ${CENTER} ${CENTER})`}>
+				<title>{label}</title>
+				<path className={className} d={`M ${CENTER} ${CENTER - MARK_RADIUS} l -5 -9 h 10 Z`} />
+			</g>
+		);
+	return (
+		<>
+			{mark(average, t("average"), styles.digitalAverage)}
+			{mark(best, t("best"), styles.digitalBest)}
+		</>
 	);
 }
 

@@ -1,11 +1,8 @@
-import { Button, SegmentedControl, Text } from "@earendil-works/elanor-react";
+import { Button, Text } from "@earendil-works/elanor-react";
 import { ErrorLine, NotAvailable, useAction, useHeld, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { STYLES, type StyleName, useStyle } from "./choices.ts";
 import { ConversationSpeed, ExtrasSwitch, type Lap, type Reading } from "./contract.ts";
 import { Digital } from "./gauges/digital.tsx";
-import { Sport } from "./gauges/sport.tsx";
-import { Vintage } from "./gauges/vintage.tsx";
 import { messages } from "./messages.ts";
 import styles from "./speedometer.module.css";
 import { durationText, type GaugeView, lapTps, speedText, viewOf } from "./view.ts";
@@ -13,7 +10,6 @@ import { durationText, type GaugeView, lapTps, speedText, viewOf } from "./view.
 const READING = ["reading"] as const;
 const ON = ["on"] as const;
 const RECENT = 10;
-const DRAWN = { sport: Sport, vintage: Vintage, digital: Digital } as const satisfies Record<StyleName, unknown>;
 const METHODS = {
 	server: "methodServer",
 	streamed: "methodStreamed",
@@ -37,25 +33,9 @@ export function SpeedPaneView({ session, conversation }: SidePartProps<undefined
 
 function Shown({ reading }: { readonly reading: Reading }) {
 	const { t } = useMessages(messages);
-	const [style, setStyle] = useStyle();
 	const view = viewOf(reading);
-	const Drawn = DRAWN[style];
 	return (
-		<div className={styles.pane} data-speed-pane={style}>
-			<SegmentedControl.Root<StyleName>
-				aria-label={t("style")}
-				density="compact"
-				onValueChange={([next]) => {
-					if (next !== undefined) setStyle(next);
-				}}
-				value={[style]}
-			>
-				{STYLES.map((each) => (
-					<SegmentedControl.Item data-speed-style={each} key={each} value={each}>
-						{t(each)}
-					</SegmentedControl.Item>
-				))}
-			</SegmentedControl.Root>
+		<div className={styles.pane} data-speed-pane="">
 			{view === undefined ? (
 				<Text className={styles.note}>{t("nothing")}</Text>
 			) : (
@@ -65,7 +45,7 @@ function Shown({ reading }: { readonly reading: Reading }) {
 						className={styles.stage}
 						role="img"
 					>
-						<Drawn view={view} />
+						<Digital view={view} />
 					</div>
 					<Caption view={view} />
 				</>

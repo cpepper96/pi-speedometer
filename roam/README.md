@@ -2,17 +2,13 @@
 
 A live gauge of how fast your provider is really generating, beside every session. It uses the same measurement code as the [pi extension](https://github.com/cpepper96/pi-speedometer#readme), so hidden reasoning counts here too.
 
-![Three speedometers: Sport, Vintage and Digital](https://raw.githubusercontent.com/cpepper96/pi-speedometer/main/docs/roam-gauges.png)
+![The gauge while writing, while thinking, and when done](https://raw.githubusercontent.com/cpepper96/pi-speedometer/main/docs/roam-gauge.png)
 
-Open it from the line under the composer, the **+** menu of the side pane, or the command **Show speedometer**. Pick a style at the top of the pane; your browser remembers it.
+Open it from the line under the composer, the **+** menu of the side pane, or the command **Show speedometer**.
 
-- **Sport**: a black face with a red needle and a lit arc.
-- **Vintage**: a cream face in a chrome ring, with an odometer that rolls with this response's tokens.
-- **Digital**: an eighties dashboard with lit segments and big seven-segment numbers.
+It looks like an eighties digital dashboard, with lit segments and big seven-segment numbers. The arrows on the rim are this model's best and average speed in the conversation. The lamps show hidden thinking, a stall, and an estimate. Until a response ends, its token count leaves out hidden thinking that the provider doesn't count live.
 
-All three show the same data. The arrows on the rim are this model's best and average speed in the conversation. The lamps show hidden thinking, a stall, and an estimate. Until a response ends, its token count leaves out hidden thinking that the provider doesn't count live.
-
-A `~` marks an estimate; on Digital, the **Est** lamp does. The live speed is one; when a response ends, a measured speed replaces it wherever the provider's data allows. [How speed is measured](https://github.com/cpepper96/pi-speedometer/blob/main/docs/metrics.md) explains the methods.
+A `~` marks an estimate; on the gauge, the **Est** lamp does. The live speed is one; when a response ends, a measured speed replaces it wherever the provider's data allows. [How speed is measured](https://github.com/cpepper96/pi-speedometer/blob/main/docs/metrics.md) explains the methods.
 
 ## Install
 
