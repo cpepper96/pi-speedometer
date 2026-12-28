@@ -1,0 +1,31 @@
+name: Live speed test
+
+# Spends real money (under 2 cents a run) and depends on live providers, so it
+# runs only when someone starts it by hand.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: live-speed
+
+jobs:
+  live-speed:
+    name: Compare with OpenRouter
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Compare measured speeds with OpenRouter's
+        run: npm run test:live
