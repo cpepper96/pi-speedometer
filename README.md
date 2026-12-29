@@ -59,6 +59,18 @@ pi -e npm:pi-speedometer
 
 Works best on pi 1.6.1 or later. Older versions show no live thinking counts, and versions before 0.99.0 also lack server timings and give rougher estimates for some hidden reasoning.
 
+## Pi Roam plugin
+
+The same package is a [Pi Roam](https://pi.dev) plugin with a live gauge beside each session.
+
+![The gauge while writing, while thinking, and when done](docs/roam-gauge.png)
+
+```bash
+pi-roam plugin install npm:pi-speedometer
+```
+
+[More about the plugin](roam/README.md), including what it changes in requests and what it can't measure.
+
 ## Development
 
 `./dev` drops you into a [nono](https://nono.sh)-sandboxed shell with the toolchain (node 24, matching CI) provided by the nix flake:
@@ -77,6 +89,17 @@ nix --extra-experimental-features 'nix-command flakes' develop -c nono pull alwa
 ```
 
 The sandbox profile lives in `.nono/pi-speedometer.json` and extends `always-further/pi`; project-specific grants go there.
+
+### Pi Roam plugin
+
+The plugin is in `roam/` and needs Node 26.15.1 or later to test:
+
+```bash
+npm run check:roam       # lint, and Pi Roam's own plugin check
+npm run test:roam        # a real Pi Roam server with a fake provider of known speed
+```
+
+Set `CHROMIUM_BIN` to a Chrome or Chromium to also test the gauge in a browser, and `SPEED_SHOTS` to a folder to keep the screenshots.
 
 ### Try it in real pi
 
