@@ -33,4 +33,5 @@ Pi Roam has no plugin hook for a provider's stream events, and the partial answe
 - It does not ask OpenRouter for its own record of a response, as the extension does, because Pi Roam doesn't give plugins the key.
 - Compactions and prompt cache refreshes are not measured.
 - Each conversation keeps its last 50 responses: speeds, token counts, and model and provider names, never text.
+- The live speed is smoothed over about 3 seconds, so a real change of pace shows a few seconds late. It starts from this model's average speed in the conversation.
 - The first live speeds of a model in a session are rougher, until one response has shown how it counts tokens.

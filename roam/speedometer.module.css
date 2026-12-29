@@ -136,6 +136,7 @@
 	fill: none;
 	stroke: #17252a;
 	stroke-width: 15;
+	transition: stroke var(--speed-tick);
 }
 
 .digitalSegment[data-on] {
