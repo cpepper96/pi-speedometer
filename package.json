@@ -1,7 +1,7 @@
 {
   "name": "pi-speedometer",
   "version": "0.2.0",
-  "description": "Per-turn speedometer for pi: TTFT, prefill tok/s, decode tok/s, and total wall time.",
+  "description": "How fast is your provider really generating? Live and final tokens per second for pi, accurate even when reasoning is hidden.",
   "type": "module",
   "keywords": [
     "pi-package",
@@ -27,18 +27,21 @@
     ]
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "test:live": "node test/live/openrouter.ts"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"
   },
   "files": [
     "extensions",
+    "src",
     "README.md",
     "LICENSE"
   ],
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "^0.78.0",
+    "@earendil-works/pi-coding-agent": "^1.12.0",
     "@types/node": "^25.9.1",
     "typescript": "^6.0.3"
   }

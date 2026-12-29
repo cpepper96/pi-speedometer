@@ -1,354 +1,438 @@
-/**
- * pi-speedometer — display per-turn speed/timing metrics (TTFT, prefill tok/s, decode tok/s)
- *
- * Relies on standard pi events (turn_start, message_update, turn_end) and the
- * AssistantMessage.usage counts pi-ai already collects.
- *
- * Pi's own footer already shows ↑/↓/cache/cost/context/model, so this
- * extension intentionally only surfaces the *timing* numbers pi doesn't show.
- *
- * Status line (most recent turn) — the gauge uses the final decode tok/s
- * from real usage and stays unchanged until the next valid turn ends:
- *   ▁▁·········· ttft 1967ms  prefill 412 tok/s  decode 63.8 tok/s  total 14.2s
- *
- * When new data arrives, the complete line uses the theme warning color for
- * 500 ms. It then returns to its normal gauge and text colors.
- *
- * Commands:
- *   /speed         show recent turns and per-model session averages
- *   /speed clear   reset history
- *   /speed csv     dump full history to ~/.pi/pi-speedometer-<timestamp>.csv
- *
- * Install:
- *   pi install npm:pi-speedometer
- * Or try without installing:
- *   pi -e npm:pi-speedometer
- */
-
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext, VERSION } from "@earendil-works/pi-coding-agent";
+import { addExtras, blamesExtras, canLookUp, lookUpGeneration, supportsExtras } from "../src/extras.ts";
+import {
+	averages,
+	formatCsv,
+	formatLive,
+	formatReport,
+	formatTurn,
+	gauge,
+	keyOf,
+	shownTps,
+	type TurnStat,
+} from "../src/format.ts";
+import { type Calibration, LiveMeter, learn, newCalibration } from "../src/live.ts";
+import { applyServerTiming, measure, type ResponseTrace, splitTokens } from "../src/measure.ts";
+import { redact } from "../src/recorder.ts";
+import { type RawFacts, readRaw, readUpdate, type Signal, type TimedSignal } from "../src/signals.ts";
 
-interface TurnStat {
-	model: string;
-	// Token counts (pi-ai semantics: `input` is uncached prompt tokens only).
-	input: number;
-	cacheRead: number;
-	cacheWrite: number;
-	output: number;
-	// Timings (monotonic ms from performance.now()).
-	ttftMs: number;
-	prefillMs: number;
-	decodeMs: number;
-	totalMs: number;
-}
-
-interface Aggregate {
-	n: number;          // turn count
-	input: number;      // sum
-	cacheWrite: number; // sum
-	output: number;     // sum
-	ttftMs: number;     // sum
-	prefillMs: number;  // sum
-	decodeMs: number;   // sum
-	totalMs: number;    // sum
-}
-
+const STATUS_KEY = "speedometer";
 const DEFAULT_RECENT = 10;
 const HISTORY_CAP = 1000;
-
 const FLASH_MS = 500;
-const GAUGE_CELLS = 12;
-const GAUGE_MAX_TPS = 300; // linear full scale; 25 tok/s per cell
-const RAMP = "▁▂▃▄▅▆▇█";
-// The 8 ramp glyphs stretched across the gauge width, one glyph per cell.
-const GAUGE_RAMP = Array.from(
-	{ length: GAUGE_CELLS },
-	(_, i) => RAMP[Math.floor((i * RAMP.length) / GAUGE_CELLS)],
-).join("");
-const GAUGE_OFF = "·";
+const LIVE_REFRESH_MS = 250;
 
-// Minimal structural slice of pi's theme type, so helpers stay decoupled from
-// which context (event vs command) they receive.
-type ThemeLike = { fg(color: "accent" | "dim" | "warning", text: string): string };
+const DATA_DIR = join(homedir(), ".pi");
+const SETTINGS_PATH = join(DATA_DIR, "pi-speedometer.json");
 
-// Render a number with `d` decimals, or "—" when not finite.
-const r = (n: number, d = 0) => (Number.isFinite(n) ? n.toFixed(d) : "—");
+interface Capture {
+	turnStart: number;
+	requestAt: number;
+	requestSent: boolean;
+	responding: boolean;
+	/** Pi's cache warmer sent a request of its own while this one streamed. */
+	warmed: boolean;
+	retried: boolean;
+	extrasAdded: boolean;
+	signals: TimedSignal[];
+	facts: Omit<RawFacts, "signals">;
+	rawContent: boolean;
+	live: LiveMeter;
+	recording: unknown[];
+}
 
-// Wall-clock seconds with 1 decimal.
-const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
+const now = () => performance.now();
 
-// Prefill numerator: tokens that actually had to be processed before output.
-// pi-ai already subtracts cacheRead+cacheWrite from `input`, so we add
-// cacheWrite back (it's still real work this turn) but not cacheRead.
-const prefillNumerator = (s: TurnStat) => s.input + s.cacheWrite;
+function loadExtrasSetting(): boolean {
+	try {
+		return (JSON.parse(readFileSync(SETTINGS_PATH, "utf8")) as { extras?: boolean }).extras !== false;
+	} catch {
+		return true;
+	}
+}
 
-// Prefill window ends at the first output delta of any kind (thinking
-// included), not at TTFT — on reasoning models TTFT also spans thinking time,
-// which is decode work, not prompt processing.
-const prefillTps = (s: TurnStat) => {
-	const num = prefillNumerator(s);
-	if (num <= 0 || s.prefillMs <= 0) return NaN;
-	return num / (s.prefillMs / 1000);
-};
+// These only ever show summaries of their thinking.
+const alwaysSummarizes = (modelId: string) => /claude|gemini/i.test(modelId);
 
-// Decode includes all output tokens. Its window runs from the first output
-// delta to the last output delta, so tool execution after the stream (which
-// happens before turn_end) is excluded.
-// TTFT ends at the first visible delta, so it can include reasoning time.
-const decodeTps = (s: TurnStat) =>
-	s.decodeMs > 0 && s.output > 0 ? s.output / (s.decodeMs / 1000) : NaN;
-
-const fmt = (s: TurnStat) =>
-	`ttft ${s.ttftMs.toFixed(0)}ms  ` +
-	`prefill ${r(prefillTps(s))} tok/s  ` +
-	`decode ${r(decodeTps(s), 1)} tok/s  ` +
-	`total ${secs(s.totalMs)}`;
-
-// Ramp gauge: fill level = tps on a linear 0..GAUGE_MAX_TPS scale, floored so
-// each cell represents exactly GAUGE_MAX_TPS/GAUGE_CELLS tok/s.
-// Any nonzero speed lights at least one cell; unlit cells stay visible as dim dots.
-const gaugeCells = (tps: number) =>
-	!Number.isFinite(tps) || tps <= 0
-		? 0
-		: Math.min(GAUGE_CELLS, Math.max(1, Math.floor((tps / GAUGE_MAX_TPS) * GAUGE_CELLS)));
-
-const gaugeText = (tps: number): string => {
-	const cells = gaugeCells(tps);
-	return GAUGE_RAMP.slice(0, cells) + GAUGE_OFF.repeat(GAUGE_CELLS - cells);
-};
-
-const gauge = (tps: number, theme: ThemeLike): string => {
-	const cells = gaugeCells(tps);
-	return (
-		theme.fg("accent", GAUGE_RAMP.slice(0, cells)) +
-		theme.fg("dim", GAUGE_OFF.repeat(GAUGE_CELLS - cells))
+/** Pi's cache warmer repeats a request with the output capped at one token. */
+const isCacheWarming = (payload: unknown) => {
+	const p = (payload ?? {}) as Record<string, unknown>;
+	// Some APIs raise the cap to their own minimum of 16.
+	return ["max_tokens", "max_completion_tokens", "max_output_tokens"].some(
+		(key) => typeof p[key] === "number" && p[key] <= 16,
 	);
 };
 
-const statusLine = (s: TurnStat, theme: ThemeLike): string =>
-	`${gauge(decodeTps(s), theme)} ${theme.fg("dim", fmt(s))}`;
-
-const flashLine = (s: TurnStat, theme: ThemeLike): string =>
-	theme.fg("accent", `${gaugeText(decodeTps(s))} ${fmt(s)}`);
-
-function computeStat({
-	model,
-	usage,
-	turnStart,
-	firstVisibleTokenAt,
-	firstOutputTokenAt,
-	lastOutputTokenAt,
-	turnEnd,
-}: {
-	model: string;
-	usage: {
-		input?: number;
-		cacheRead?: number;
-		cacheWrite?: number;
-		output?: number;
-	};
-	turnStart: number;
-	firstVisibleTokenAt: number;
-	firstOutputTokenAt: number;
-	lastOutputTokenAt: number;
-	turnEnd: number;
-}): TurnStat {
-	return {
-		model,
-		input: usage.input ?? 0,
-		cacheRead: usage.cacheRead ?? 0,
-		cacheWrite: usage.cacheWrite ?? 0,
-		output: usage.output ?? 0,
-		ttftMs: firstVisibleTokenAt - turnStart,
-		prefillMs: firstOutputTokenAt - turnStart,
-		decodeMs: lastOutputTokenAt - firstOutputTokenAt,
-		totalMs: turnEnd - turnStart,
-	};
-}
-
-function aggregateByModel(history: readonly TurnStat[]): Map<string, Aggregate> {
-	const m = new Map<string, Aggregate>();
-
-	for (const turn of history) {
-		const a = m.get(turn.model) ?? {
-			n: 0,
-			input: 0,
-			cacheWrite: 0,
-			output: 0,
-			ttftMs: 0,
-			prefillMs: 0,
-			decodeMs: 0,
-			totalMs: 0,
-		};
-
-		a.n += 1;
-		a.input += turn.input;
-		a.cacheWrite += turn.cacheWrite;
-		a.output += turn.output;
-		a.ttftMs += turn.ttftMs;
-		a.prefillMs += turn.prefillMs;
-		a.decodeMs += turn.decodeMs;
-		a.totalMs += turn.totalMs;
-
-		m.set(turn.model, a);
-	}
-	return m;
-}
-
-function formatRecent(history: readonly TurnStat[], n: number): string[] {
-	const recentTurns = history.slice(-n);
-	return [
-		`Recent turns (last ${recentTurns.length}):`,
-		...recentTurns.map((s) => `  ${fmt(s)}  [${s.model}]`),
-	];
-}
-
 export default function (pi: ExtensionAPI) {
-	let turnStart = 0;
-	let firstVisibleTokenAt = 0;
-	let firstOutputTokenAt = 0;
-	let lastOutputTokenAt = 0;
-	let recent = DEFAULT_RECENT;
 	const history: TurnStat[] = [];
+	const calibrations = new Map<string, Calibration>();
+	let recent = DEFAULT_RECENT;
+	let extras = loadExtrasSetting();
+	let extrasAccepted = true;
+	let recordingPath: string | undefined;
 
+	let capture: Capture | undefined;
+	let pendingTurn: { stat: TurnStat; turnStart: number } | undefined;
+	let session = new AbortController();
 	let flashTimer: ReturnType<typeof setTimeout> | undefined;
+	let liveTimer: ReturnType<typeof setInterval> | undefined;
+	let liveText: string | undefined;
 
-	const reset = () => {
-		turnStart = 0;
-		firstVisibleTokenAt = 0;
-		firstOutputTokenAt = 0;
-		lastOutputTokenAt = 0;
+	const stopLive = () => {
+		clearInterval(liveTimer);
+		liveTimer = undefined;
+		liveText = undefined;
 	};
-
-	const pushStat = (s: TurnStat) => {
-		history.push(s);
-		if (history.length > HISTORY_CAP) history.splice(0, history.length - HISTORY_CAP);
+	const stopTimers = () => {
+		stopLive();
+		clearTimeout(flashTimer);
+		flashTimer = undefined;
 	};
-
-	const stopFlash = () => {
-		if (flashTimer) {
-			clearTimeout(flashTimer);
-			flashTimer = undefined;
+	/** Timers can outlive a replaced session, whose context then throws. */
+	const fromTimer = (work: () => void) => {
+		try {
+			work();
+		} catch {
+			stopTimers();
 		}
 	};
 
-	pi.on("session_start", async (_e, ctx) => {
+	const calibrationFor = (provider: string, model: string) => {
+		const key = `${provider}/${model}`;
+		let cal = calibrations.get(key);
+		if (!cal) {
+			cal = newCalibration(alwaysSummarizes(model));
+			calibrations.set(key, cal);
+		}
+		return cal;
+	};
+
+	const newCapture = (ctx: ExtensionContext, turnStart: number): Capture => ({
+		turnStart,
+		requestAt: turnStart,
+		requestSent: false,
+		responding: false,
+		warmed: false,
+		retried: false,
+		extrasAdded: false,
+		signals: [],
+		facts: {},
+		rawContent: false,
+		live: new LiveMeter(calibrationFor(ctx.model?.provider ?? "", ctx.model?.id ?? "")),
+		recording: [],
+	});
+
+	const paint = (ctx: ExtensionContext, speed: number, text: string, flash = false) => {
+		const { theme } = ctx.ui;
+		const [lit, unlit] = gauge(speed);
+		ctx.ui.setStatus(
+			STATUS_KEY,
+			flash
+				? theme.fg("accent", `${lit}${unlit} ${text}`)
+				: `${theme.fg("accent", lit)}${theme.fg("dim", `${unlit} ${text}`)}`,
+		);
+	};
+
+	const showTurn = (ctx: ExtensionContext, stat: TurnStat, flash: boolean) => {
+		if (!ctx.hasUI) return;
+		const avg = averages(history).get(keyOf(stat));
+		const speed = shownTps(stat, avg);
+		const text = formatTurn(stat, avg);
+		clearTimeout(flashTimer);
+		flashTimer = undefined;
+		paint(ctx, speed, text, flash);
+		if (flash) flashTimer = setTimeout(() => fromTimer(() => showTurn(ctx, stat, false)), FLASH_MS);
+	};
+
+	const showLive = (ctx: ExtensionContext) => {
+		const state = capture?.live.state(now());
+		const text = state && formatLive(state);
+		if (!state || !text || text === liveText) return;
+		liveText = text;
+		paint(ctx, "tps" in state ? (state.tps ?? NaN) : NaN, text);
+	};
+
+	const addSignals = (current: Capture, signals: readonly Signal[], t: number, ctx: ExtensionContext) => {
+		if (!signals.length) return;
+		for (const signal of signals) {
+			const timed = { ...signal, t };
+			current.signals.push(timed);
+			current.live.add(timed);
+		}
+		if (liveTimer || !ctx.hasUI) return;
+		clearTimeout(flashTimer);
+		liveTimer = setInterval(() => fromTimer(() => showLive(ctx)), LIVE_REFRESH_MS);
+	};
+
+	const record = (current: Capture, entry: Record<string, unknown>) => {
+		if (recordingPath) current.recording.push(entry);
+	};
+
+	const lookUpOnOpenRouter = async (
+		ctx: ExtensionContext,
+		model: NonNullable<ExtensionContext["model"]>,
+		id: string,
+		stat: TurnStat,
+		trace: ResponseTrace,
+	) => {
+		const { signal } = session;
+		try {
+			const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
+			if (!auth.ok || !auth.apiKey) return;
+			const found = await lookUpGeneration(id, auth.apiKey, signal);
+			if (!found || signal.aborted) return;
+			if (found.host) stat.host = found.host;
+			// Its first-token time may not count hidden reasoning, so keep our own speed there.
+			if (found.server && splitTokens(trace).hidden === 0) stat.speed = applyServerTiming(stat.speed, trace, found.server);
+			if (history.at(-1) === stat && !liveTimer) showTurn(ctx, stat, false);
+		} catch {
+		}
+	};
+
+	pi.on("session_start", async (_event, ctx) => {
+		session.abort();
+		session = new AbortController();
 		history.length = 0;
-		stopFlash();
-		reset();
-		ctx.ui.setStatus("speedometer", undefined);
+		capture = undefined;
+		pendingTurn = undefined;
+		stopTimers();
+		if (ctx.hasUI) ctx.ui.setStatus(STATUS_KEY, undefined);
 	});
 
-	pi.on("session_shutdown", async (_e, ctx) => {
-		stopFlash();
-		ctx.ui.setStatus("speedometer", undefined);
+	pi.on("session_shutdown", async (_event, ctx) => {
+		session.abort();
+		stopTimers();
+		if (ctx.hasUI) ctx.ui.setStatus(STATUS_KEY, undefined);
 	});
 
-	pi.on("turn_start", async () => {
-		turnStart = performance.now();
-		firstVisibleTokenAt = 0;
-		firstOutputTokenAt = 0;
-		lastOutputTokenAt = 0;
+	pi.on("turn_start", async (_event, ctx) => {
+		pendingTurn = undefined;
+		capture = newCapture(ctx, now());
 	});
 
-	pi.on("message_update", async (event) => {
-		const ev = event.assistantMessageEvent;
-		if (ev.type !== "thinking_delta" && ev.type !== "text_delta" && ev.type !== "toolcall_delta") {
+	pi.on("before_provider_request", (event, ctx) => {
+		if (!ctx.model) return;
+		const payload =
+			extras && extrasAccepted && supportsExtras(VERSION) ? addExtras(ctx.model, event.payload) : undefined;
+		if (!capture) return payload;
+		if (capture.requestSent && (capture.responding || isCacheWarming(event.payload))) {
+			capture.warmed = true;
+			return payload;
+		}
+		// Pi can rebuild and resend a request, so measure only the last one.
+		if (capture.requestSent) capture = newCapture(ctx, capture.turnStart);
+		capture.requestSent = true;
+		capture.extrasAdded = payload !== undefined;
+		capture.requestAt = now();
+		return payload;
+	});
+
+	pi.on("after_provider_response", (event) => {
+		if (!capture || capture.warmed) return;
+		record(capture, { t: now(), kind: "http", status: event.status });
+		if (event.status < 400) capture.responding = true;
+		else capture.retried = true;
+	});
+
+	pi.on("provider_stream_event", (event, ctx) => {
+		if (!capture) return;
+		const t = now();
+		const facts = readRaw(event.api, event.data);
+		record(capture, { t, kind: "raw", api: event.api, data: recordingPath && redact(event.data) });
+		if (!facts) return;
+		capture.responding = true;
+		if (capture.warmed) {
+			// Raw events from the warming request look the same as ours, so take
+			// content from Pi's own events, which only cover this response.
+			addSignals(capture, facts.signals.filter((s) => s.kind === "hidden"), t, ctx);
 			return;
 		}
-		const now = performance.now();
-		if (!firstOutputTokenAt) firstOutputTokenAt = now;
-		lastOutputTokenAt = now;
-		if (!firstVisibleTokenAt && ev.type !== "thinking_delta") {
-			// Skip thinking deltas so TTFT reflects perceived latency.
-			firstVisibleTokenAt = now;
+		const { signals, ...rest } = facts;
+		for (const [key, value] of Object.entries(rest)) {
+			if (value !== undefined) Object.assign(capture.facts, { [key]: value });
 		}
+		if (signals.length) capture.rawContent = true;
+		addSignals(capture, signals, t, ctx);
 	});
 
-	pi.on("turn_end", async (event, ctx) => {
-		const turnEnd = performance.now();
+	pi.on("message_update", (event, ctx) => {
+		if (!capture || (capture.rawContent && !capture.warmed)) return;
+		const t = now();
+		capture.responding = true;
+		const api = event.message.role === "assistant" ? event.message.api : "";
+		const signals = readUpdate(api, event.assistantMessageEvent);
+		if (signals.length) record(capture, { t, kind: "update", signals });
+		addSignals(capture, signals, t, ctx);
+	});
+
+	pi.on("message_end", (event, ctx) => {
 		const msg = event.message;
-		if (
-			!msg ||
-			msg.role !== "assistant" ||
-			!msg.usage ||
-			// Aborted/errored turns have partial usage and timings; keep the
-			// previous status line instead of recording a misleading stat.
-			msg.stopReason === "aborted" ||
-			msg.stopReason === "error" ||
-			!firstVisibleTokenAt ||
-			!firstOutputTokenAt
-		) {
-			reset();
+		if (msg.role !== "assistant" || !capture) return;
+		const endAt = now();
+		const done = capture;
+		capture = undefined;
+		stopLive();
+
+		if (recordingPath && done.recording.length) {
+			const line = {
+				version: 1,
+				provider: msg.provider,
+				api: msg.api,
+				model: msg.model,
+				thinkingLevel: ctx.thinkingLevel,
+				stopReason: msg.stopReason,
+				requestAt: done.requestAt,
+				endAt,
+				usage: redact(msg.usage),
+				events: done.recording,
+			};
+			try {
+				appendFileSync(recordingPath, `${JSON.stringify(line)}\n`);
+			} catch (error) {
+				recordingPath = undefined;
+				if (ctx.hasUI) ctx.ui.notify(`Recording stopped: ${String(error)}`, "warning");
+			}
+		}
+
+		const failed = !["stop", "length", "toolUse"].includes(msg.stopReason);
+		if (failed && done.extrasAdded && blamesExtras(msg.errorMessage)) {
+			extrasAccepted = false;
+			if (ctx.hasUI) {
+				ctx.ui.notify(
+					"The provider rejected a speed setting that pi-speedometer added to your request. " +
+						"The setting is now off for this session, so please try again. " +
+						"To keep it off, run /speed extras off.",
+					"warning",
+				);
+			}
+		}
+		if (failed || !msg.usage?.output || !done.signals.length) {
+			const last = history.at(-1);
+			if (last) showTurn(ctx, last, false);
+			else if (ctx.hasUI) ctx.ui.setStatus(STATUS_KEY, undefined);
 			return;
 		}
 
-		const stat = computeStat({
-			model: ctx.model?.id ?? msg.model ?? "unknown",
-			usage: msg.usage,
-			turnStart,
-			firstVisibleTokenAt,
-			firstOutputTokenAt,
-			lastOutputTokenAt,
-			turnEnd,
-		});
+		// Pi reports a missing reasoning count as 0 on some APIs, so only a raw 0 is trusted.
+		const reasoning = done.facts.reasoning ?? (msg.usage.reasoning || undefined);
+		const calibration = calibrationFor(msg.provider, msg.model);
+		const trace: ResponseTrace = {
+			requestAt: done.requestAt,
+			endAt,
+			signals: done.signals,
+			output: msg.usage.output + (done.facts.outputExcludesReasoning ? (reasoning ?? 0) : 0),
+			reasoning,
+			server: done.facts.server,
+			retried: done.retried,
+			thinkingIsSummary: calibration.alwaysSummarizes,
+		};
+		learn(calibration, trace);
 
-		pushStat(stat);
-		stopFlash();
-		ctx.ui.setStatus("speedometer", flashLine(stat, ctx.ui.theme));
-		flashTimer = setTimeout(() => {
-			ctx.ui.setStatus("speedometer", statusLine(stat, ctx.ui.theme));
-			flashTimer = undefined;
-		}, FLASH_MS);
-		reset();
+		const stat: TurnStat = {
+			provider: msg.provider,
+			model: msg.responseModel ?? msg.model,
+			host: done.facts.host,
+			input: msg.usage.input,
+			cacheRead: msg.usage.cacheRead,
+			cacheWrite: msg.usage.cacheWrite,
+			output: trace.output,
+			reasoning,
+			speed: measure(trace),
+			promptMs: done.facts.server?.promptMs,
+			queueMs: done.facts.server?.queueMs,
+		};
+		history.push(stat);
+		if (history.length > HISTORY_CAP) history.shift();
+		pendingTurn = { stat, turnStart: done.turnStart };
+		showTurn(ctx, stat, true);
+
+		// Skipped without a UI, where waiting for the answer would delay exit.
+		const { model } = ctx;
+		if (extras && ctx.hasUI && model?.provider === msg.provider && canLookUp(model, msg.responseId)) {
+			void lookUpOnOpenRouter(ctx, model, msg.responseId!, stat, trace);
+		}
+	});
+
+	pi.on("turn_end", (_event, ctx) => {
+		capture = undefined;
+		stopLive();
+		if (!pendingTurn) return;
+		const { stat, turnStart } = pendingTurn;
+		pendingTurn = undefined;
+		stat.totalMs = now() - turnStart;
+		showTurn(ctx, stat, flashTimer !== undefined);
 	});
 
 	pi.registerCommand("speed", {
 		description:
-			"Per-turn speed/timing metrics (ttft, prefill/decode tok/s). Keeps last 1000 turns. Subcommands: <n>, clear, csv",
+			"Inference speed: recent turns and averages. Subcommands: <n>, clear, csv, record, extras on|off",
 		handler: async (args, ctx) => {
-			const sub = (args ?? "").trim().toLowerCase();
+			const [sub = "", value, ...tail] = (args ?? "").trim().toLowerCase().split(/\s+/);
+			const unknown = () => ctx.ui.notify(`Unknown subcommand: ${args.trim()}`, "warning");
+			if (tail.length || (value !== undefined && sub !== "extras")) return unknown();
 
-			if (sub === "clear") {
-				history.length = 0;
-				stopFlash();
-				ctx.ui.setStatus("speedometer", undefined);
-				ctx.ui.notify("speed history cleared", "info");
-				return;
-			}
+			switch (sub) {
+				case "clear":
+					history.length = 0;
+					pendingTurn = undefined;
+					stopTimers();
+					ctx.ui.setStatus(STATUS_KEY, undefined);
+					ctx.ui.notify("Speed history cleared.", "info");
+					return;
 
-			if (sub === "csv") {
-				if (!history.length) {
-					ctx.ui.notify("No turns to export.", "info");
+				case "csv": {
+					if (!history.length) {
+						ctx.ui.notify("No turns to export.", "info");
+						return;
+					}
+					const path = join(DATA_DIR, `pi-speedometer-${Date.now()}.csv`);
+					mkdirSync(dirname(path), { recursive: true });
+					writeFileSync(path, formatCsv(history));
+					ctx.ui.notify(`Wrote ${history.length} turns to ${path}`, "info");
 					return;
 				}
-				const header =
-					"model,input,cacheRead,cacheWrite,output,ttftMs,prefillMs,decodeMs,totalMs,prefillTps,decodeTps";
-				const rows = history.map((s) =>
-					[
-						JSON.stringify(s.model),
-						s.input,
-						s.cacheRead,
-						s.cacheWrite,
-						s.output,
-						s.ttftMs.toFixed(1),
-						s.prefillMs.toFixed(1),
-						s.decodeMs.toFixed(1),
-						s.totalMs.toFixed(1),
-						r(prefillTps(s), 2),
-						r(decodeTps(s), 2),
-					].join(","),
-				);
-				const path = join(homedir(), ".pi", `pi-speedometer-${Date.now()}.csv`);
-				mkdirSync(dirname(path), { recursive: true });
-				writeFileSync(path, [header, ...rows].join("\n") + "\n");
-				ctx.ui.notify(`Wrote ${history.length} turns to ${path}`, "info");
-				return;
+
+				case "record":
+					if (recordingPath) {
+						ctx.ui.notify(`Recording stopped. Saved to ${recordingPath}`, "info");
+						recordingPath = undefined;
+						return;
+					}
+					recordingPath = join(DATA_DIR, "pi-speedometer-recordings", `${Date.now()}.jsonl`);
+					mkdirSync(dirname(recordingPath), { recursive: true });
+					ctx.ui.notify(
+						`Recording stream timings to ${recordingPath}\n` +
+							"Only event types, times, text lengths and token counts are saved, never text. " +
+							"Run /speed record again to stop.",
+						"info",
+					);
+					return;
+
+				case "extras":
+					if (value === "on" || value === "off") {
+						extras = value === "on";
+						extrasAccepted = true;
+						mkdirSync(DATA_DIR, { recursive: true });
+						writeFileSync(SETTINGS_PATH, `${JSON.stringify({ extras }, null, 2)}\n`);
+					} else if (value !== undefined) {
+						return unknown();
+					}
+					ctx.ui.notify(
+						`Speed extras are ${!extras ? "off" : extrasAccepted ? "on" : "paused for this session after a rejected request"}.\n` +
+							(supportsExtras(VERSION) ? "" : "Pi 1.6.1 or later is needed for the Anthropic and Fireworks settings.\n") +
+							"  Anthropic: asks for live token counts during thinking (beta header)\n" +
+							"  Fireworks: asks for server timings in the response\n" +
+							"  OpenRouter: looks up each response's host and generation time afterwards\n" +
+							"Your prompts and messages are never changed. Use /speed extras on|off.",
+						"info",
+					);
+					return;
 			}
 
-			if (sub && /^\d+$/.test(sub)) {
+			if (/^\d+$/.test(sub)) {
 				const n = parseInt(sub, 10);
 				if (n < 1) {
 					ctx.ui.notify("n must be ≥ 1", "warning");
@@ -356,37 +440,9 @@ export default function (pi: ExtensionAPI) {
 				}
 				recent = n;
 			} else if (sub) {
-				ctx.ui.notify(`Unknown subcommand: ${sub}`, "warning");
-				return;
+				return unknown();
 			}
-
-			if (!history.length) {
-				ctx.ui.notify("No turns yet.", "info");
-				return;
-			}
-
-			const lines = formatRecent(history, recent);
-
-			// Per-model session aggregates.
-			const byModel = aggregateByModel(history);
-
-			lines.push("");
-			lines.push("Session averages:");
-			for (const [model, a] of byModel) {
-				const prefillNum = a.input + a.cacheWrite;
-				const avgPrefill =
-					prefillNum > 0 && a.prefillMs > 0 ? prefillNum / (a.prefillMs / 1000) : NaN;
-				const avgDecode = a.output > 0 && a.decodeMs > 0 ? a.output / (a.decodeMs / 1000) : NaN;
-				lines.push(
-					`  [${model}] ${a.n} turns  ` +
-						`avg ttft ${(a.ttftMs / a.n).toFixed(0)}ms  ` +
-						`prefill ${r(avgPrefill)} tok/s  ` +
-						`decode ${r(avgDecode, 1)} tok/s  ` +
-						`avg total ${secs(a.totalMs / a.n)}`,
-				);
-			}
-
-			ctx.ui.notify(lines.join("\n"), "info");
+			ctx.ui.notify(history.length ? formatReport(history, recent) : "No turns yet.", "info");
 		},
 	});
 }

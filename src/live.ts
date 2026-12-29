@@ -1,0 +1,125 @@
+import type { Signal, TimedSignal } from "./signals.ts";
+import { type ResponseTrace, splitTokens } from "./measure.ts";
+import { estimateByClass, type TokenClass } from "./text.ts";
+
+const WINDOW_MS = 2000;
+const MIN_SPAN_MS = 300;
+const STALL_MS = 1500;
+const BLEND = 0.5;
+const DOMINANT_SHARE = 0.7;
+
+export interface Calibration {
+	factor: Record<TokenClass, number>;
+	learned: Record<TokenClass, boolean>;
+	thinkingIsSummary: boolean;
+	readonly alwaysSummarizes: boolean;
+}
+
+export const newCalibration = (alwaysSummarizes: boolean): Calibration => ({
+	factor: { prose: 1, cjk: 1, tool: 1 },
+	learned: { prose: false, cjk: false, tool: false },
+	thinkingIsSummary: alwaysSummarizes,
+	alwaysSummarizes,
+});
+
+export function learn(cal: Calibration, trace: ResponseTrace): void {
+	const { visible, thinkingShown, guessed } = splitTokens(trace);
+	const showedThinking = trace.signals.some((s) => s.kind === "content" && s.channel === "thinking");
+	if (showedThinking && trace.reasoning && !cal.alwaysSummarizes) cal.thinkingIsSummary = !thinkingShown;
+	if (guessed || visible <= 0) return;
+
+	const estimate: Record<TokenClass, number> = { prose: 0, cjk: 0, tool: 0 };
+	for (const s of trace.signals) {
+		if (s.kind !== "content" || s.channel === "summary") continue;
+		if (s.channel === "thinking" && !thinkingShown) continue;
+		for (const [cls, n] of Object.entries(estimateByClass(s.size, s.channel === "tool"))) {
+			estimate[cls as TokenClass] += n;
+		}
+	}
+	const classes = Object.keys(estimate) as TokenClass[];
+	const total = classes.reduce((a, c) => a + estimate[c], 0);
+	const main = classes.find((c) => estimate[c] >= total * DOMINANT_SHARE);
+	if (!main || total < 20) return;
+	const others = classes.reduce((a, c) => (c === main ? a : a + estimate[c] * cal.factor[c]), 0);
+	const factor = (visible - others) / estimate[main];
+	if (factor <= 0.2 || factor >= 5) return;
+	cal.factor[main] += (factor - cal.factor[main]) * (cal.learned[main] ? BLEND : 1);
+	cal.learned[main] = true;
+}
+
+export type LiveState =
+	| { phase: "waiting" }
+	| { phase: "thinking"; ms: number; tokens?: number; tps?: number }
+	| { phase: "output"; tps?: number }
+	| { phase: "stalled"; ms: number };
+
+export class LiveMeter {
+	private window: { t: number; tokens: number }[] = [];
+	private thinkingSince: number | undefined;
+	private hiddenTokens = 0;
+	private lastHiddenAt = 0;
+	private started = false;
+	private readonly cal: Calibration;
+
+	constructor(cal: Calibration) {
+		this.cal = cal;
+	}
+
+	add(signal: TimedSignal): void {
+		const { t } = signal;
+		if (signal.kind === "open") {
+			this.beginThinking(t);
+			return;
+		}
+		if (signal.kind === "hidden") {
+			this.beginThinking(t);
+			this.hiddenTokens += signal.tokens;
+			this.lastHiddenAt = t;
+			return;
+		}
+		if (this.isUncountable(signal)) {
+			this.beginThinking(t);
+			return;
+		}
+		this.started = true;
+		this.thinkingSince = undefined;
+		let tokens = 0;
+		for (const [cls, n] of Object.entries(estimateByClass(signal.size, signal.channel === "tool"))) {
+			tokens += n * this.cal.factor[cls as TokenClass];
+		}
+		this.window.push({ t, tokens });
+		while (this.window[0]!.t < t - WINDOW_MS) this.window.shift();
+	}
+
+	state(now: number): LiveState {
+		if (this.thinkingSince !== undefined) {
+			const state: LiveState = { phase: "thinking", ms: now - this.thinkingSince };
+			if (this.hiddenTokens > 0) {
+				state.tokens = this.hiddenTokens;
+				const span = this.lastHiddenAt - this.thinkingSince;
+				if (span >= MIN_SPAN_MS) state.tps = this.hiddenTokens / (span / 1000);
+			}
+			return state;
+		}
+		if (!this.started) return { phase: "waiting" };
+		const silence = now - this.window.at(-1)!.t;
+		if (silence > STALL_MS) return { phase: "stalled", ms: silence };
+		const span = this.window.at(-1)!.t - this.window[0]!.t;
+		if (span < MIN_SPAN_MS) return { phase: "output" };
+		const start = this.window[0]!.t;
+		const tokens = this.window.reduce((a, e) => (e.t > start ? a + e.tokens : a), 0);
+		return { phase: "output", tps: tokens / (span / 1000) };
+	}
+
+	private isUncountable(signal: Signal & { kind: "content" }): boolean {
+		return signal.channel === "summary" || (signal.channel === "thinking" && this.cal.thinkingIsSummary);
+	}
+
+	private beginThinking(t: number): void {
+		if (this.thinkingSince !== undefined) return;
+		this.started = true;
+		this.thinkingSince = t;
+		this.hiddenTokens = 0;
+		this.window = [];
+	}
+}
