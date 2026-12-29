@@ -1,6 +1,6 @@
 {
   "name": "pi-speedometer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "How fast is your provider really generating? Live and final tokens per second for pi, accurate even when reasoning is hidden.",
   "type": "module",
   "keywords": [
