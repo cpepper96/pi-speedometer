@@ -1,5 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type ExtensionAPI, type ExtensionContext, VERSION } from "@earendil-works/pi-coding-agent";
 import { addExtras, blamesExtras, canLookUp, lookUpGeneration, supportsExtras } from "../src/extras.ts";
@@ -14,9 +13,10 @@ import {
 	shownTps,
 	type TurnStat,
 } from "../src/format.ts";
-import { type Calibration, LiveMeter, learn, newCalibration } from "../src/live.ts";
-import { applyServerTiming, measure, type ResponseTrace, splitTokens } from "../src/measure.ts";
+import { Calibrations, LiveMeter, learn } from "../src/live.ts";
+import { applyServerTiming, billedTokens, measure, type ResponseTrace, splitTokens } from "../src/measure.ts";
 import { redact } from "../src/recorder.ts";
+import { DATA_DIR, loadExtras, saveExtras } from "../src/settings.ts";
 import { type RawFacts, readRaw, readUpdate, type Signal, type TimedSignal } from "../src/signals.ts";
 
 const STATUS_KEY = "speedometer";
@@ -24,9 +24,6 @@ const DEFAULT_RECENT = 10;
 const HISTORY_CAP = 1000;
 const FLASH_MS = 500;
 const LIVE_REFRESH_MS = 250;
-
-const DATA_DIR = join(homedir(), ".pi");
-const SETTINGS_PATH = join(DATA_DIR, "pi-speedometer.json");
 
 interface Capture {
 	turnStart: number;
@@ -46,17 +43,6 @@ interface Capture {
 
 const now = () => performance.now();
 
-function loadExtrasSetting(): boolean {
-	try {
-		return (JSON.parse(readFileSync(SETTINGS_PATH, "utf8")) as { extras?: boolean }).extras !== false;
-	} catch {
-		return true;
-	}
-}
-
-// These only ever show summaries of their thinking.
-const alwaysSummarizes = (modelId: string) => /claude|gemini/i.test(modelId);
-
 /** Pi's cache warmer repeats a request with the output capped at one token. */
 const isCacheWarming = (payload: unknown) => {
 	const p = (payload ?? {}) as Record<string, unknown>;
@@ -68,9 +54,9 @@ const isCacheWarming = (payload: unknown) => {
 
 export default function (pi: ExtensionAPI) {
 	const history: TurnStat[] = [];
-	const calibrations = new Map<string, Calibration>();
+	const calibrations = new Calibrations();
 	let recent = DEFAULT_RECENT;
-	let extras = loadExtrasSetting();
+	let extras = loadExtras();
 	let extrasAccepted = true;
 	let recordingPath: string | undefined;
 
@@ -100,16 +86,6 @@ export default function (pi: ExtensionAPI) {
 		}
 	};
 
-	const calibrationFor = (provider: string, model: string) => {
-		const key = `${provider}/${model}`;
-		let cal = calibrations.get(key);
-		if (!cal) {
-			cal = newCalibration(alwaysSummarizes(model));
-			calibrations.set(key, cal);
-		}
-		return cal;
-	};
-
 	const newCapture = (ctx: ExtensionContext, turnStart: number): Capture => ({
 		turnStart,
 		requestAt: turnStart,
@@ -121,7 +97,7 @@ export default function (pi: ExtensionAPI) {
 		signals: [],
 		facts: {},
 		rawContent: false,
-		live: new LiveMeter(calibrationFor(ctx.model?.provider ?? "", ctx.model?.id ?? "")),
+		live: new LiveMeter(calibrations.of(ctx.model?.provider ?? "", ctx.model?.id ?? "")),
 		recording: [],
 	});
 
@@ -316,14 +292,13 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 
-		// Pi reports a missing reasoning count as 0 on some APIs, so only a raw 0 is trusted.
-		const reasoning = done.facts.reasoning ?? (msg.usage.reasoning || undefined);
-		const calibration = calibrationFor(msg.provider, msg.model);
+		const { output, reasoning } = billedTokens(msg.usage, done.facts);
+		const calibration = calibrations.of(msg.provider, msg.model);
 		const trace: ResponseTrace = {
 			requestAt: done.requestAt,
 			endAt,
 			signals: done.signals,
-			output: msg.usage.output + (done.facts.outputExcludesReasoning ? (reasoning ?? 0) : 0),
+			output,
 			reasoning,
 			server: done.facts.server,
 			retried: done.retried,
@@ -415,8 +390,7 @@ export default function (pi: ExtensionAPI) {
 					if (value === "on" || value === "off") {
 						extras = value === "on";
 						extrasAccepted = true;
-						mkdirSync(DATA_DIR, { recursive: true });
-						writeFileSync(SETTINGS_PATH, `${JSON.stringify({ extras }, null, 2)}\n`);
+						saveExtras(extras);
 					} else if (value !== undefined) {
 						return unknown();
 					}

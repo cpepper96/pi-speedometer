@@ -32,3 +32,27 @@ jobs:
 
       - name: Test
         run: npm test
+
+  roam:
+    name: Pi Roam plugin
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          # A bare 26 can pick an older cached release, which Pi Roam refuses.
+          node-version: 26.15.1
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check the plugin
+        run: npm run check:roam
+
+      - name: Test the plugin
+        run: npm run test:roam

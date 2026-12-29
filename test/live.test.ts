@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatLive } from "../src/format.ts";
-import { LiveMeter, learn, newCalibration } from "../src/live.ts";
+import { Calibrations, LiveMeter, learn, newCalibration } from "../src/live.ts";
 import type { ResponseTrace } from "../src/measure.ts";
 import { anthropic, completions, type Event, play, responses } from "./streams.ts";
 
@@ -36,11 +36,12 @@ test("shows a speed for hidden thinking only when the provider streams counts", 
 	assert.equal(liveAt(3500, play("openai-responses", o, responses(o)).trace), "thinking 3s");
 });
 
-test("one reply is enough to match what the model bills", () => {
+test("one reply is enough to match what the model bills, also after the session sleeps", () => {
 	const { trace } = play("openai-completions", {}, completions(), { output: 100, reasoning: 0 });
-	const cal = newCalibration(false);
-	learn(cal, trace);
-	assert.equal(liveAt(2000, trace, cal), "~50.0 tok/s");
+	const awake = new Calibrations();
+	learn(awake.of("p", "m"), trace);
+	const saved = new Calibrations(JSON.parse(JSON.stringify(awake.entries())));
+	assert.equal(liveAt(2000, trace, saved.of("p", "m")), "~50.0 tok/s");
 });
 
 test("learns that a model only summarizes its thinking, so a summary shows no speed", () => {
