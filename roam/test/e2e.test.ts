@@ -35,7 +35,7 @@ it("follows an answer live and times it", async () => {
 	fake.answer({ rate: 100, visible: 250 });
 	const session = await newSession(world, "Plain");
 	await say(world, session, "Go");
-	const during = await reading(world, session, ({ live }) => live !== null && live.tokens > 100, "a live speed");
+	const during = await reading(world, session, ({ live }) => live !== null && live.tps !== null, "a live speed");
 	assert.equal(during.live!.phase, "output");
 	assert.ok(during.live!.tps !== null && during.live!.tps > 40 && during.live!.tps < 250, `${during.live!.tps}`);
 	const { laps, live } = await reading(world, session, (r) => r.live === null && r.laps.length === 1, "the result");
