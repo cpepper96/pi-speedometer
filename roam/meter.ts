@@ -4,7 +4,9 @@ import { type Calibrations, LiveMeter, learn } from "../src/live.ts";
 import { billedTokens, measure, type ResponseTrace } from "../src/measure.ts";
 import { type RawFacts, readRaw, readUpdate, type Signal, type TimedSignal } from "../src/signals.ts";
 import { EMPTY, LAPS_MAX, type Lap, type Live, type Reading, TICK_MS } from "./contract.ts";
+import { Needle } from "./needle.ts";
 import type { Watcher } from "./tap.ts";
+import { averageTps, sameModel } from "./view.ts";
 
 export interface MeterHost {
 	readonly calibrations: Calibrations;
@@ -33,7 +35,7 @@ export class ConversationMeter {
 
 	watch(model: SentModel): Watcher {
 		this.#current?.stop();
-		const response: ResponseMeter = new ResponseMeter(this.#host, model, {
+		const response: ResponseMeter = new ResponseMeter(this.#host, model, this.#reading.laps, {
 			live: (live) => {
 				if (this.#current === response) this.#set({ live });
 			},
@@ -80,6 +82,7 @@ class ResponseMeter implements Watcher {
 	readonly #now: () => number;
 	readonly #provider: string;
 	readonly #live: LiveMeter;
+	readonly #needle: Needle;
 	readonly #signals: TimedSignal[] = [];
 	readonly #facts: Omit<RawFacts, "signals"> = {};
 	#peak = 0;
@@ -89,7 +92,7 @@ class ResponseMeter implements Watcher {
 	#extrasAdded = false;
 	#timer: ReturnType<typeof setInterval> | undefined;
 
-	constructor(host: MeterHost, model: SentModel, told: Told) {
+	constructor(host: MeterHost, model: SentModel, laps: readonly Lap[], told: Told) {
 		this.#host = host;
 		this.#model = model;
 		this.#told = told;
@@ -97,6 +100,8 @@ class ResponseMeter implements Watcher {
 		this.#requestAt = this.#now();
 		this.#provider = host.providerName(model.provider);
 		this.#live = new LiveMeter(host.calibrations.of(model.provider, model.id));
+		const earlier = laps.filter(sameModel({ provider: this.#provider, model: model.id }));
+		this.#needle = new Needle(averageTps(earlier) ?? undefined);
 	}
 
 	start(): void {
@@ -148,8 +153,9 @@ class ResponseMeter implements Watcher {
 	}
 
 	#tick(): void {
-		const state = this.#live.state(this.#now());
-		const tps = "tps" in state ? orNull(state.tps) : null;
+		const now = this.#now();
+		const state = this.#live.state(now);
+		const tps = this.#needle.read(now, state, this.#live.tokens);
 		const shown = tps === null ? null : rounded(tps);
 		this.#peak = Math.max(this.#peak, shown ?? 0);
 		this.#told.live({

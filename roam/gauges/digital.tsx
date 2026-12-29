@@ -1,6 +1,7 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "../messages.ts";
 import styles from "../speedometer.module.css";
+import { useSteadyTps } from "../steady.ts";
 import { type GaugeView, speedText } from "../view.ts";
 import { angleAt, arc, CENTER, point, shares } from "./scale.ts";
 
@@ -37,6 +38,7 @@ const STROKE_NAMES = Object.keys(PATHS) as (keyof typeof PATHS)[];
 export function Digital({ view }: { readonly view: GaugeView }) {
 	const { t } = useMessages(messages);
 	const { tps, max, phase, estimated, tokens } = view;
+	const digits = useSteadyTps(view);
 	const lit = Math.round(Math.min(1, (tps ?? 0) / max) * SEGMENTS);
 	return (
 		<svg aria-hidden="true" className={styles.dial} viewBox="0 0 300 262">
@@ -58,7 +60,7 @@ export function Digital({ view }: { readonly view: GaugeView }) {
 				);
 			})}
 			<Marks view={view} />
-			<Digits reading={speedText(tps, estimated)} />
+			<Digits reading={speedText(digits, estimated)} />
 			<text className={styles.digitalUnit} x={CENTER} y="196">
 				{t("unit")}
 			</text>

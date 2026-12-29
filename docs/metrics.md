@@ -44,6 +44,8 @@ The clock starts when pi sends the request, so time spent in other extensions is
 
 Live speed is always an estimate, because most providers send exact counts only at the end. It covers the last 2 seconds, and says so when output stalls. Characters are converted to tokens with a ratio that is corrected after each response, separately for each provider, model and kind of text.
 
+The Pi Roam gauge smooths this further, because providers often hold text back and release it at once. It covers the last 3 seconds, spreads released text over the wait before it, starts from the model's average speed in the conversation, and eases towards each new value.
+
 During hidden thinking, the line shows elapsed time. It adds tokens and speed only when the provider streams a running count, as Anthropic does with its beta header. On Anthropic models other than Opus 5.6 and Sonnet 5.6, counts are not sent while thinking summaries are on, which is pi's default.
 
 ## Limits
