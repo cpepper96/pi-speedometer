@@ -22,6 +22,31 @@ export const newCalibration = (alwaysSummarizes: boolean): Calibration => ({
 	alwaysSummarizes,
 });
 
+// These only ever show summaries of their thinking.
+const alwaysSummarizes = (model: string) => /claude|gemini|(^|\/)(gpt-(?!oss)|o\d)/i.test(model);
+
+export class Calibrations {
+	private readonly known: Map<string, Calibration>;
+
+	constructor(saved: Iterable<readonly [string, Calibration]> = []) {
+		this.known = new Map(saved);
+	}
+
+	entries(): [string, Calibration][] {
+		return [...this.known];
+	}
+
+	of(provider: string, model: string): Calibration {
+		const key = `${provider}/${model}`;
+		let cal = this.known.get(key);
+		if (!cal) {
+			cal = newCalibration(alwaysSummarizes(model));
+			this.known.set(key, cal);
+		}
+		return cal;
+	}
+}
+
 export function learn(cal: Calibration, trace: ResponseTrace): void {
 	const { visible, thinkingShown, guessed } = splitTokens(trace);
 	const showedThinking = trace.signals.some((s) => s.kind === "content" && s.channel === "thinking");
@@ -60,6 +85,7 @@ export class LiveMeter {
 	private lastHiddenAt = 0;
 	private started = false;
 	private readonly cal: Calibration;
+	private total = 0;
 
 	constructor(cal: Calibration) {
 		this.cal = cal;
@@ -74,6 +100,7 @@ export class LiveMeter {
 		if (signal.kind === "hidden") {
 			this.beginThinking(t);
 			this.hiddenTokens += signal.tokens;
+			this.total += signal.tokens;
 			this.lastHiddenAt = t;
 			return;
 		}
@@ -87,6 +114,7 @@ export class LiveMeter {
 		for (const [cls, n] of Object.entries(estimateByClass(signal.size, signal.channel === "tool"))) {
 			tokens += n * this.cal.factor[cls as TokenClass];
 		}
+		this.total += tokens;
 		this.window.push({ t, tokens });
 		while (this.window[0]!.t < t - WINDOW_MS) this.window.shift();
 	}
@@ -109,6 +137,11 @@ export class LiveMeter {
 		const start = this.window[0]!.t;
 		const tokens = this.window.reduce((a, e) => (e.t > start ? a + e.tokens : a), 0);
 		return { phase: "output", tps: tokens / (span / 1000) };
+	}
+
+	/** Tokens so far, hidden thinking only where the provider counts it. */
+	get tokens(): number {
+		return this.total;
 	}
 
 	private isUncountable(signal: Signal & { kind: "content" }): boolean {

@@ -140,3 +140,19 @@ test("uses pi's reasoning count for providers whose raw events it cannot read", 
 	await pi.end(350, { usage: { input: 1, output: 350, cacheRead: 0, cacheWrite: 0, reasoning: 150 } });
 	assert.match(await pi.speed(), /~100\.0 tok\/s .*estimated/);
 });
+
+test("a GPT summary of a short thought is not taken for the thought itself", async () => {
+	for (const [id, shown] of [["openai/gpt-5.6", /~100\.0 tok\/s .*estimated/], ["openai/gpt-oss-120b", /[^~]100\.0 tok\/s .*; measured\]/]] as const) {
+		const pi = load({ provider: "x", api: "openai-completions", id, baseUrl: "https://example.com" });
+		await pi.start();
+		const say = (at: number, delta: object) => {
+			clock = at;
+			pi.raw({ choices: [{ delta }] });
+		};
+		if (id.includes("oss")) for (let i = 1; i <= 128; i++) say(500 + i * 10, { reasoning: "word" });
+		else say(1780, { reasoning: "x".repeat(300) });
+		for (let i = 1; i <= 200; i++) say(1780 + i * 10, { content: "word" });
+		await pi.end(328, { usage: { input: 1, output: 328, cacheRead: 0, cacheWrite: 0, reasoning: 128 } });
+		assert.match(await pi.speed(), shown);
+	}
+});

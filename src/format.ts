@@ -1,5 +1,5 @@
 import type { LiveState } from "./live.ts";
-import { type Method, type Speed, tps } from "./measure.ts";
+import { type Method, type Speed, tps, untimedReason } from "./measure.ts";
 
 export interface TurnStat {
 	provider: string;
@@ -89,12 +89,13 @@ export function shownTps(s: TurnStat, avg?: Average): number {
 export function formatTurn(s: TurnStat, avg?: Average): string {
 	const { speed } = s;
 	const average = averageRate(avg);
+	const reason = untimedReason(s) === "short" ? "too short to time" : "arrived all at once";
 	const parts = [
 		speed.method
 			? `${speed.method === "estimated" ? "~" : ""}${rate(tps(speed))}`
 			: average
-				? `avg ${average} (last reply too short to time)`
-				: "— tok/s (too short to time)",
+				? `avg ${average} (last reply ${reason})`
+				: `— tok/s (${reason})`,
 	];
 	if (speed.ttftMs !== undefined) parts.push(`ttft ${duration(speed.ttftMs)}`);
 	if (speed.firstOutputMs !== undefined && (speed.ttftMs ?? 0) - speed.firstOutputMs > 50) {

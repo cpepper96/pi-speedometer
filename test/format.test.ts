@@ -15,10 +15,11 @@ test("marks estimates, and only estimates, with a tilde", () => {
 });
 
 test("a reply too short to time shows the average instead, and says so", () => {
-	const short = turn({ speed: { tokens: 0, ms: 0, ttftMs: 300 } });
+	const short = turn({ output: 20, speed: { tokens: 0, ms: 0, ttftMs: 300 } });
 	assert.equal(formatTurn(short), "— tok/s (too short to time)  ttft 300ms");
 	const average = averages([turn(), short]).get("p/m");
 	assert.equal(formatTurn(short, average), "avg 100.0 tok/s (last reply too short to time)  ttft 300ms");
+	assert.equal(formatTurn({ ...short, output: 688 }), "— tok/s (arrived all at once)  ttft 300ms");
 });
 
 test("averages the same model separately for each provider and host", () => {

@@ -1,4 +1,4 @@
-import type { ServerTiming, TimedSignal } from "./signals.ts";
+import type { RawFacts, ServerTiming, TimedSignal } from "./signals.ts";
 import { estimateTokens } from "./text.ts";
 
 export type Method = "server" | "streamed" | "boundary" | "estimated";
@@ -50,6 +50,19 @@ function firstBurstShare(arrivals: readonly ContentSignal[]): number {
 	const cutoff = arrivals[0]!.t + FIRST_BURST_MS;
 	return sum(arrivals.filter((s) => s.t <= cutoff)) / total;
 }
+
+export function billedTokens(
+	usage: { output: number; reasoning?: number },
+	facts: Pick<RawFacts, "reasoning" | "outputExcludesReasoning">,
+): { output: number; reasoning?: number } {
+	// Pi reports a missing reasoning count as 0 on some APIs, so only a raw 0 is trusted.
+	const reasoning = facts.reasoning ?? (usage.reasoning || undefined);
+	return { output: usage.output + (facts.outputExcludesReasoning ? (reasoning ?? 0) : 0), reasoning };
+}
+
+/** Why a response got no speed: too few visible tokens, or enough of them with no time in between. */
+export const untimedReason = (s: { output: number; reasoning?: number | null }): "short" | "burst" =>
+	s.output - (s.reasoning ?? 0) < MIN_TOKENS ? "short" : "burst";
 
 export function splitTokens(trace: ResponseTrace): {
 	visible: number;

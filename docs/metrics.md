@@ -13,7 +13,7 @@ The first chunk's tokens are left out of `streamed` and `estimated`, because the
 
 ## Checks
 
-- **Too short.** A reply with under 50 timed tokens, or under 200 ms of streaming, gets no speed of its own and stays out of averages. The status line shows the session average instead.
+- **Too short.** A reply with under 50 timed tokens, or under 200 ms of streaming, gets no speed of its own and stays out of averages. The status line shows the session average instead. It says "arrived all at once" when there were enough tokens but the provider sent them together.
 - **Late start signals.** If the hidden part would be over 5 times faster than the visible part, the signal came too late to trust, and the speed is estimated.
 - **Summaries.** If thinking text is much shorter than the billed reasoning tokens, it is a summary, and its length and timing are ignored. Claude and Gemini thinking text is always treated as a summary.
 - **Missing counts.** If far more tokens were billed than shown and no reasoning count was sent, the speed is estimated from the visible text.
@@ -43,6 +43,8 @@ The clock starts when pi sends the request, so time spent in other extensions is
 ## Live speed
 
 Live speed is always an estimate, because most providers send exact counts only at the end. It covers the last 2 seconds, and says so when output stalls. Characters are converted to tokens with a ratio that is corrected after each response, separately for each provider, model and kind of text.
+
+The Pi Roam gauge smooths this further, because providers often hold text back and release it at once. It covers the last 3 seconds, spreads released text over the wait before it, starts from the model's average speed in the conversation, and eases towards each new value.
 
 During hidden thinking, the line shows elapsed time. It adds tokens and speed only when the provider streams a running count, as Anthropic does with its beta header. On Anthropic models other than Opus 5.6 and Sonnet 5.6, counts are not sent while thinking summaries are on, which is pi's default.
 

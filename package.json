@@ -1,6 +1,6 @@
 {
   "name": "pi-speedometer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "How fast is your provider really generating? Live and final tokens per second for pi, accurate even when reasoning is hidden.",
   "type": "module",
   "keywords": [
@@ -9,7 +9,8 @@
     "speedometer",
     "latency",
     "ttft",
-    "tokens-per-second"
+    "tokens-per-second",
+    "pi-roam-plugin"
   ],
   "license": "MIT",
   "author": "Jerod Culpepper",
@@ -27,22 +28,42 @@
     ]
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p roam",
     "test": "node --test test/*.test.ts",
-    "test:live": "node test/live/openrouter.ts"
+    "test:live": "node test/live/openrouter.ts",
+    "check:roam": "cd roam && biome check --error-on-warnings . && pi-roam plugin check ..",
+    "test:roam": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=300000 --test-force-exit \"roam/test/*.test.ts\""
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*"
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-roam": "^1.12.0"
   },
   "files": [
     "extensions",
+    "roam",
+    "!roam/test",
     "src",
     "README.md",
     "LICENSE"
   ],
   "devDependencies": {
+    "@biomejs/biome": "2.3.5",
     "@earendil-works/pi-coding-agent": "^1.12.0",
+    "@earendil-works/pi-roam": "1.12.0",
     "@types/node": "^25.9.1",
     "typescript": "^6.0.3"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-roam": {
+      "optional": true
+    }
+  },
+  "chord": {
+    "plugins": [
+      "roam"
+    ]
   }
 }

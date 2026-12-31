@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "cpepper96.speedometer",
+	"version": "0.3.0",
+	"title": "Speedometer",
+	"description": "How fast is your provider really generating? A live gauge of tokens per second for every session, accurate even when reasoning is hidden.",
+	"icon": "bolt",
+	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
+}
