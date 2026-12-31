@@ -60,6 +60,10 @@ export function billedTokens(
 	return { output: usage.output + (facts.outputExcludesReasoning ? (reasoning ?? 0) : 0), reasoning };
 }
 
+/** Why a response got no speed: too few visible tokens, or enough of them with no time in between. */
+export const untimedReason = (s: { output: number; reasoning?: number | null }): "short" | "burst" =>
+	s.output - (s.reasoning ?? 0) < MIN_TOKENS ? "short" : "burst";
+
 export function splitTokens(trace: ResponseTrace): {
 	visible: number;
 	hidden: number;

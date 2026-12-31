@@ -5,17 +5,11 @@ import { ConversationSpeed, ExtrasSwitch, type Lap, type Reading } from "./contr
 import { Digital } from "./gauges/digital.tsx";
 import { messages } from "./messages.ts";
 import styles from "./speedometer.module.css";
-import { durationText, type GaugeView, lapTps, speedText, viewOf } from "./view.ts";
+import { durationText, type GaugeView, lapTps, methodOf, speedText, viewOf } from "./view.ts";
 
 const READING = ["reading"] as const;
 const ON = ["on"] as const;
 const RECENT = 10;
-const METHODS = {
-	server: "methodServer",
-	streamed: "methodStreamed",
-	boundary: "methodBoundary",
-	estimated: "methodEstimated",
-} as const;
 
 export function SpeedPaneView({ session, conversation }: SidePartProps<undefined>) {
 	const hold = useHeld(ConversationSpeed, { session, conversation }, READING);
@@ -62,7 +56,7 @@ function Caption({ view }: { readonly view: GaugeView }) {
 	const { lap, phase, phaseMs } = view;
 	const state =
 		phase === "done"
-			? t(lap?.speed ? METHODS[lap.speed.method] : "methodNone")
+			? t(lap === undefined ? "methodShort" : methodOf(lap))
 			: phase === "thinking" || phase === "stalled"
 				? t(phase, durationText(phaseMs))
 				: t(phase);
@@ -134,7 +128,7 @@ function Laps({ laps }: { readonly laps: readonly Lap[] }) {
 						.map((lap) => (
 							<tr data-speed-lap={lap.speed?.method ?? "none"} key={lap.id}>
 								<td>{lap.model}</td>
-								<td>{t(lap.speed ? METHODS[lap.speed.method] : "methodNone")}</td>
+								<td>{t(methodOf(lap))}</td>
 								<td>{speedText(lapTps(lap), lap.speed?.method === "estimated")}</td>
 							</tr>
 						))}

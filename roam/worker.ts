@@ -39,6 +39,7 @@ const PerClass = <T extends Schema>(of: T) => obj({ prose: of, cjk: of, tool: of
  * worker, which stops when idle.
  */
 const Saved = obj({
+	extrasRefused: bool(),
 	conversations: arr(obj({ conversation: ConversationKey, laps: arr(Lap, { max: LAPS_MAX }) })),
 	calibrations: arr(
 		obj({
@@ -51,7 +52,7 @@ const Saved = obj({
 	),
 });
 type Saved = Static<typeof Saved>;
-const NOTHING: Saved = { conversations: [], calibrations: [] };
+const NOTHING: Saved = { extrasRefused: false, conversations: [], calibrations: [] };
 const SAVED_FILE = "cpepper96.speedometer.json";
 
 function readSaved(dir: string): Saved {
@@ -87,11 +88,12 @@ export default defineFacet((host) => {
 		);
 		const meters = new Map<ConversationKey, ConversationMeter>();
 		let names: (id: string) => string | undefined = () => undefined;
-		let extrasRefused = false;
+		let { extrasRefused } = saved;
 		let closed = false;
 
 		const save = () => {
 			const state = {
+				extrasRefused,
 				conversations: Object.entries(readings.value).map(([conversation, { laps }]) => ({ conversation, laps })),
 				calibrations: calibrations.entries().map(([model, calibration]) => ({ model, ...calibration })),
 			};
@@ -109,6 +111,7 @@ export default defineFacet((host) => {
 						extras: () => !extrasRefused && loadExtras(),
 						refuseExtras: () => {
 							extrasRefused = true;
+							save();
 						},
 						publish: (reading) => {
 							if (closed) return;

@@ -47,6 +47,7 @@ test("the OpenRouter lookup waits for the record, and leaves out the time to fir
 	});
 	assert.deepEqual(await lookUp(Response.json({ data: { ...record, streamed: false } })), { host: "Host" });
 	assert.deepEqual(await lookUp(Response.json({ data: { ...record, latency: null } })), { host: "Host" });
+	assert.deepEqual(await lookUp(Response.json({ data: { ...record, latency: 4580 } })), { host: "Host" }, "a reply held back whole");
 });
 
 test("recordings keep times and sizes but never text", () => {

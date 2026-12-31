@@ -8,7 +8,7 @@ import { Mini } from "./gauges/mini.tsx";
 import { messages } from "./messages.ts";
 import styles from "./speedometer.module.css";
 import { useSteadyTps } from "./steady.ts";
-import { durationText, speedText, viewOf } from "./view.ts";
+import { durationText, methodOf, speedText, viewOf } from "./view.ts";
 
 const READING = ["reading"] as const;
 
@@ -32,7 +32,7 @@ function Chip({ session, conversation }: { readonly session: SessionId; readonly
 				: view.phase === "thinking"
 					? t("thinking", durationText(view.phaseMs))
 					: view.phase === "done"
-						? t("methodNone")
+						? t(view.lap === undefined ? "methodShort" : methodOf(view.lap))
 						: t(view.phase);
 	return (
 		<button

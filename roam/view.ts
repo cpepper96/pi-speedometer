@@ -1,3 +1,4 @@
+import { untimedReason } from "../src/measure.ts";
 import type { Lap, Live, Reading } from "./contract.ts";
 
 export interface GaugeView {
@@ -59,6 +60,17 @@ export function viewOf({ live, laps }: Reading): GaugeView | undefined {
 }
 
 /** An estimate gets no decimals: they would only flicker. */
+const METHODS = {
+	server: "methodServer",
+	streamed: "methodStreamed",
+	boundary: "methodBoundary",
+	estimated: "methodEstimated",
+} as const;
+
+/** The message that says how a response was timed, or why it wasn't. */
+export const methodOf = (lap: Lap) =>
+	lap.speed ? METHODS[lap.speed.method] : untimedReason(lap) === "short" ? "methodShort" : "methodBurst";
+
 export const speedText = (tps: number | null, estimated: boolean): string =>
 	tps === null
 		? "–"

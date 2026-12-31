@@ -13,7 +13,7 @@ The first chunk's tokens are left out of `streamed` and `estimated`, because the
 
 ## Checks
 
-- **Too short.** A reply with under 50 timed tokens, or under 200 ms of streaming, gets no speed of its own and stays out of averages. The status line shows the session average instead.
+- **Too short.** A reply with under 50 timed tokens, or under 200 ms of streaming, gets no speed of its own and stays out of averages. The status line shows the session average instead. It says "arrived all at once" when there were enough tokens but the provider sent them together.
 - **Late start signals.** If the hidden part would be over 5 times faster than the visible part, the signal came too late to trust, and the speed is estimated.
 - **Summaries.** If thinking text is much shorter than the billed reasoning tokens, it is a summary, and its length and timing are ignored. Claude and Gemini thinking text is always treated as a summary.
 - **Missing counts.** If far more tokens were billed than shown and no reasoning count was sent, the speed is estimated from the visible text.

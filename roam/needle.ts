@@ -28,7 +28,9 @@ export class Needle {
 	/** Where the last wait began and the pace until then, while its text may still be arriving. */
 	#wait: { readonly from: Point; readonly pace: number } | undefined;
 	#since = 0;
+	#thinking = false;
 	#uncounted = true;
+	#target: number | null = null;
 	#shown: number | null = null;
 
 	constructor(usual?: number) {
@@ -39,31 +41,51 @@ export class Needle {
 	read(now: number, state: LiveState, tokens: number): number | null {
 		if (state.phase === "waiting") return null;
 		// Thinking without counts says nothing about speed, so its time must not count as slow output.
-		const uncounted = state.phase === "thinking" && state.tokens === undefined;
-		if (this.#line.length === 0 || (this.#uncounted && state.phase !== "thinking")) {
-			this.#line = [];
-			this.#wait = undefined;
+		const thinking = state.phase === "thinking";
+		const uncounted = thinking && state.tokens === undefined;
+		const before = this.#line.at(-1);
+		if (before === undefined || (this.#uncounted && !thinking)) {
+			this.#restart(now, tokens);
 			this.#since = now;
+			this.#target = null;
 			this.#shown = null;
+		} else if (thinking !== this.#thinking) {
+			this.#restart(now, tokens);
+		} else if (!thinking || tokens !== before.tokens) {
+			this.#add({ t: now, tokens });
 		}
+		// Counts of hidden thinking come at irregular times, so a pause between two says nothing about speed.
+		const paused = thinking && this.#line.at(-1)!.t < now;
+		this.#thinking = thinking;
 		this.#uncounted = uncounted;
-		this.#add({ t: now, tokens });
 		if (uncounted) return null;
+		if (!paused) this.#target = this.#measure(now, tokens) ?? this.#target;
+		if (this.#target !== null) {
+			this.#shown = this.#shown === null ? this.#target : this.#shown + (this.#target - this.#shown) * EASE;
+		}
+		return this.#shown;
+	}
 
-		const start = Math.max(this.#since, now - WINDOW_MS);
+	#restart(t: number, tokens: number): void {
+		this.#line = [{ t, tokens }];
+		this.#wait = undefined;
+	}
+
+	#measure(now: number, tokens: number): number | null {
+		const start = Math.max(this.#line[0]!.t, now - WINDOW_MS);
 		const span = now - start;
 		const weight =
 			this.#usual === undefined ? 0 : USUAL_SECONDS * Math.max(0, 1 - (now - this.#since) / USUAL_FADES_MS);
-		if (weight === 0 && span < MIN_SPAN_MS) return this.#shown;
-		const speed = (tokens - this.#tokensAt(start) + (this.#usual ?? 0) * weight) / (span / 1000 + weight);
-		this.#shown = this.#shown === null ? speed : this.#shown + (speed - this.#shown) * EASE;
-		return this.#shown;
+		if (weight === 0 && span < MIN_SPAN_MS) return null;
+		return (tokens - this.#tokensAt(start) + (this.#usual ?? 0) * weight) / (span / 1000 + weight);
 	}
 
 	#add(point: Point): void {
 		const last = this.#line.at(-1);
 		if (last !== undefined && point.tokens === last.tokens) {
-			this.#wait ??= { from: last, pace: Math.max(this.#shown ?? 0, this.#usual ?? 0) };
+			if (this.#wait === undefined || last.tokens !== this.#wait.from.tokens) {
+				this.#wait = { from: last, pace: Math.max(this.#shown ?? 0, this.#usual ?? 0) };
+			}
 		} else if (last !== undefined && this.#wait !== undefined) {
 			const { from, pace } = this.#wait;
 			const speed = ((point.tokens - last.tokens) / (point.t - last.t)) * 1000;

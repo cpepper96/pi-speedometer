@@ -100,3 +100,24 @@ it("does not count thinking the provider doesn't count as slow output", () => {
 	}
 	assert.ok(last !== null);
 });
+
+it("holds steady between irregular counts of hidden thinking, and still follows them", () => {
+	const meter = new LiveMeter(newCalibration(true));
+	const needle = new Needle(143);
+	const counts = new Map([
+		[1500, 90],
+		[5000, 210],
+		[6000, 60],
+		[10_000, 240],
+	]);
+	meter.add({ kind: "open", t: 0 });
+	const readings: number[] = [];
+	for (let now = TICK_MS; now <= 13_000; now += TICK_MS) {
+		const tokens = counts.get(now);
+		if (tokens !== undefined) meter.add({ kind: "hidden", tokens, t: now });
+		const tps = needle.read(now, meter.state(now), meter.tokens);
+		if (tps !== null) readings.push(tps);
+	}
+	assert.ok(Math.min(...readings) > 55, `${Math.min(...readings)}`);
+	assert.ok(Math.abs(readings.at(-1)! - 60) < 5, `${readings.at(-1)}`);
+});

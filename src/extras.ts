@@ -1,3 +1,4 @@
+import { MIN_MS } from "./measure.ts";
 import type { ServerTiming } from "./signals.ts";
 
 export const THINKING_TOKEN_COUNT_BETA = "thinking-token-count-2026-05-13";
@@ -91,7 +92,8 @@ export async function lookUpGeneration(
 				if (data?.provider_name) generation.host = data.provider_name;
 				// generation_time includes the wait for the first token, which is `latency`.
 				const { generation_time: total, latency: first, streamed } = data ?? {};
-				if (streamed && total && first && first < total) {
+				// A host that holds the whole reply back leaves almost no time between the two.
+				if (streamed && total && first && total - first >= MIN_MS) {
 					generation.server = { generationMs: total - first, afterFirstToken: true };
 				}
 				return generation;

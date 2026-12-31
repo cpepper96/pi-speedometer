@@ -23,7 +23,7 @@ export const newCalibration = (alwaysSummarizes: boolean): Calibration => ({
 });
 
 // These only ever show summaries of their thinking.
-const alwaysSummarizes = (model: string) => /claude|gemini/i.test(model);
+const alwaysSummarizes = (model: string) => /claude|gemini|(^|\/)(gpt-(?!oss)|o\d)/i.test(model);
 
 export class Calibrations {
 	private readonly known: Map<string, Calibration>;
